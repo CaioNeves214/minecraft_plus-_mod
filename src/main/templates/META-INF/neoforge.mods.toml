@@ -1,0 +1,34 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="CaioNeves214"
+description='''
+Tactical stealth and fluid cover: mobs perceive the player through a vision cone, multi-point raycasts and a gradual suspicion meter, while the player slides into cover, strafes along walls, peeks and dashes between barricades.
+'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="playeranimator"
+    type="required"
+    versionRange="[2.0,)"
+    ordering="NONE"
+    # Animations are client-only; a dedicated server doesn't need PlayerAnimationLib.
+    side="CLIENT"

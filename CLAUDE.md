@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project status
+
+**Etapa 0 (bootstrap) done:** a NeoForge 1.21.1 project built from the official **ModDevGradle** MDK (the blueprint named NeoGradle; MDG is NeoForge's current recommendation), [shell.nix](shell.nix), and a git repo. Only the entry points exist so far: `StealthCover` (common) and `client/StealthCoverClient` (`dist = CLIENT`). Next is Etapa 1 (data and network contracts). Two design documents (in Portuguese) are the source of truth:
+
+- [stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md): MVP scope, dependencies, mappings, Blockbench MCP options, NixOS environment, staged pipeline (Etapas 0–5).
+- [regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md): the rules in the **Mandatory rules** section below come from this file.
+
+Decided: **NeoForge 1.21.1** (`neo_version` in `gradle.properties`), modid `stealthcover`, base package **`io.github.caioneves214.stealthcover`**. Dependency versions live in `gradle.properties`:
+- PlayerAnimationLib comes from `maven.kosmx.dev` as `player-animation-lib-forge` (the NeoForge build for 1.21.1). It is declared `side="CLIENT"` in [neoforge.mods.toml](src/main/templates/META-INF/neoforge.mods.toml), the template Gradle expands from `gradle.properties`.
+- Sodium, Lithium and FerriteCore come from the Modrinth Maven as `localRuntime`. That is the MDK's equivalent of the rules' `runtimeOnly`: present in `runClient`, never published.
+
+Already configured: the guardrail hooks in [.claude/settings.json](.claude/settings.json), and `codebase-memory-mcp` v0.12.1 (installed in the user's nix profile and registered in [.mcp.json](.mcp.json), confined by `CBM_ALLOWED_ROOT` to this directory), with [.cbmignore](.cbmignore) limiting the index.
+
+Environment: **NixOS** (nixpkgs 25.05: X11 libs are `xorg.libX11` etc.).
+- **JDK 21 exists only inside `nix-shell`.** Run every Gradle command through it. `org.gradle.java.installations.auto-download=false` stops foojay from fetching a generic dynamic JDK. Add new system dependencies to [shell.nix](shell.nix), never as downloaded binaries. It also exports the LWJGL native libs on `LD_LIBRARY_PATH` for `runClient`.
+- **The project drive `/mnt/hd1t` is NTFS (`fuseblk`)**, owned by root with every file at mode 777:
+  - git needs `core.fileMode=false` (already set in the repo config) and a `safe.directory` exception;
+  - the user's global git config is managed by home-manager and read-only. Until the user adds the exception there, run git as `git -c "safe.directory=$PWD" ...`;
+  - avoid symlinks and `:` in filenames.
+- The Gradle cache stays in `~/.gradle` (ext4 root, ~50 GB free); don't move it to the NTFS drive.
+
+## What is being built
+
+A Minecraft 1.21.1 Java mod with tactical stealth and a fluid cover system:
+
+- **Player state machine** `CoverState`: `NONE → SLIDING_TO_COVER → IN_COVER ⇄ PEEKING`, plus `COVER_DASH` (a crouched run to another cover ≤7 blocks away). The hitbox height is ~1.0f in `IN_COVER`/`COVER_DASH`, ~1.5f in `PEEKING` and 1.8f in `NONE`.
+- **Mob perception** replaces vanilla line of sight with `detectionLevel` (0→1). It is filled by: 0 visible points → decay of −0.02f/tick; 1 point → slow, scaled by light (0.3 dark to 1.0 full); 2–3 points → fast. `setTarget` is called only at 1.0.
+- **Animations** are made in Blockbench (via the Blockbench MCP) and played with PlayerAnimationLib (KosmX) `ModifierLayer`s. The rig's root body bone must be named `torso`, not `body`. The JSONs go in `src/main/resources/assets/<modid>/player_animation/`.
+
+Planned packages under `io.github.caioneves214.stealthcover`: `cover` (state, player data, `CoverScanner`, `CoverMovementHandler`), `stealth` (`VisionSensor`, `MultiPointRaycaster`, `SuspicionTracker`), `network` (C2S intents, S2C state/suspicion sync), `mixin` (minimal: `Player#getDimensions`, `getStandingEyeHeight`, client camera), `client` (animation layers, keybinds, suspicion HUD).
+
+## Commands
+
+Run everything inside the nix dev shell (`nix-shell`, or wrap one command as `nix-shell --run '...'`):
+
+```bash
+nix-shell --run './gradlew compileJava --console=plain --quiet 2>&1 | tail -n 35'   # standard compile check
+nix-shell --run './gradlew build --console=plain 2>&1 | tail -n 35'                 # full build (jar in build/libs/)
+nix-shell --run './gradlew runClient'                                                # test client in the isolated ./run/ dir
+nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35'     # headless GameTests (namespace stealthcover)
+```
+
+`runClient` streams a lot of log output. Run it in the background and read `run/logs/latest.log` with `awk`/`tail` instead of loading the stream into context. Other MDG run configs: `runServer` (`--nogui`) and `runData` (datagen into `src/generated/resources`).
+
+In game: `F3+B` shows hitboxes, `F3+T` reloads assets (animations), and `/debug` or the Spark profiler shows MSPT.
+
+---
+
+## Mandatory rules
+
+### 1. Model delegation
+
+Sonnet is the default executor (~85% of the work). Opus is only for architecture or for unblocking; it drains the Pro quota much faster.
+
+| Task | Model |
+| :--- | :--- |
+| Initial architecture and contracts (`PlayerCoverState` state machine, C2S/S2C packets, Mixin structure) | **Opus** |
+| Pure logic (FOV cone, dot product, multi-point raycast with early exit, strafe, edge lock) | **Sonnet** |
+| Blockbench MCP and animations (bones, JSON keyframes, PlayerAnimationLib wiring) | **Sonnet** |
+| Camera and HUD (over-the-shoulder, easing, suspicion indicator) | **Sonnet** |
+| Complex bugs (client/server hitbox desync, Mixin conflicts with Sodium/Lithium, network races) | **Opus** |
+| Post-MVP refactor and cleanup (constants, MSPT review) | **Sonnet** |
+
+Switch to `/model opus` only when starting an architectural stage, or when Sonnet fails **2 times in a row** on the same compile or runtime error. If the current model is wrong for the task at hand, say so to the user.
+
+### 2. Hook guardrails (active in `.claude/settings.json`)
+
+The `PreToolUse` hooks block these, with exit 2:
+- the `Grep` tool;
+- any Bash command containing `grep`, `rg`, `ag`, `ack` or `find` as a word, **including in pipes** (`| grep`) and inside quoted strings;
+- `Read`/`Glob` on paths containing `.gradle`, `build/decomp`, `build/tmp`, `net/minecraft`, `com/mojang` or `.cache`.
+
+Don't try to get around them. To filter output in Bash, use `awk`/`sed`/`tail`/`head`, e.g. `awk '/Caused by:/'` instead of `grep`. To locate code, use `codebase-memory-mcp`. For vanilla APIs, rely on Parchment/Mojmap names and the docs rather than reading decompiled sources.
+
+### 3. Token economy and `codebase-memory-mcp`
+
+1. **Indexing scope:** only `src/`, `docs/` and the mod's build files (`build.gradle`, `settings.gradle`, `gradle.properties`, `neoforge.mods.toml` / `fabric.mod.json` inside `src/`). [.cbmignore](.cbmignore) enforces this. Never index decompiled vanilla code or `.gradle/`. Index or re-index with `index_repository` on this repo's absolute path (or from the shell: `codebase-memory-mcp cli index_repository --repo-path "$PWD"`). Re-index after adding new source trees.
+2. **Query before editing:** before changing `PlayerCoverState`, the hitbox Mixins or the network packets, run an impact analysis on the graph (`trace_path`, the rules doc's `trace_call_path`, and `detect_changes`) to list every client and server dependent.
+3. Use `Read` only after the MCP has given the exact location (`search_code` / `search_graph` / `get_code_snippet` / `get_file_outline`), and read only that range.
+4. **Terminal output:** never dump full Gradle logs into context. Always use `2>&1 | tail -n 35`. On a Mixin or runtime crash, extract only the `Caused by:` lines plus the first 15 stack lines inside the mod's package.
+5. **Session hygiene:** one functional unit per session (e.g. only the mob raycast, or only wall strafe). When it compiles, summarize it in 3 lines and ask the user to `/clear` before the next task.
+6. **Blockbench MCP:** inspect bones and keyframes as JSON/text first. Request a screenshot only after an animation's full curve is done. The MCP works only in Blockbench Desktop.
+
+### 4. Architecture and performance
+
+1. **Server authority:** the server owns the official state (`NONE`, `SLIDING_TO_COVER`, `IN_COVER`, `PEEKING`, `COVER_DASH`), `EntityDimensions`/hitbox, edge-lock physics and mob `detectionLevel`. **The client never changes the hitbox on its own.** It only sends intent inputs, interpolates the 3rd-person camera and triggers PlayerAnimationLib layers.
+2. **MSPT budget:**
+   - Never scan blocks around the player every tick. Scan only on cover entry, edge transition or cover-to-cover dash, then cache the current wall's normal and bounds.
+   - Never run the mob multi-point raycast every tick (20 Hz). Run it every **3–5 ticks**, with an early exit in this order: (1) max view distance, (2) FOV cone (dot product with `getViewVector`), (3) multi-point raycast (head → torso → feet).
+3. **Real barricade geometry:** use `BlockState#getCollisionShape` (`VoxelShape`) to tell low barricades (top `PEEKING` allowed) from tall walls (only side `PEEKING` at corners). Never assume a full 1×1×1 cube.
+4. Start from the clean MDK or example-mod template; never fork big mods. Use Mojmap + ParchmentMC mappings. Sodium, Lithium and FerriteCore go in `runtimeOnly` only. `runClient` uses `./run/`: never touch the user's real Minecraft install (`~/.minecraft`, Prism, the 1 TB drive).
+
+### 5. Delivery contract (every task ends with exactly this)
+
+1. **Files created or changed** (exact paths).
+2. **Build result** (`BUILD SUCCESSFUL` or a short error summary).
+3. **Next atomic step** (1 sentence naming what to test next).

@@ -1,0 +1,17 @@
+# Regra 3.2 (regras adicionais): indexar APENAS src/, docs/ e arquivos de build do mod.
+# Nunca indexar vanilla descompilado, .gradle/, build/ ou run/.
+
+# Ignora tudo na raiz...
+/*
+
+# ...e reinclui só o permitido
+!/src/
+!/docs/
+!/build.gradle
+!/settings.gradle
+!/gradle.properties
+!/CLAUDE.md
+
+# Defesa extra (caso algo vaze por src/)
+**/net/minecraft/**
+**/com/mojang/**

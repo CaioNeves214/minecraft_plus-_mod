@@ -1,0 +1,33 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'BLOQUEADO PELO GUARDRAIL: Não use Grep. Consulte o grafo via codebase-memory-mcp (search_code / get_code_snippet / trace_call_path).' >&2; exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "INPUT=$(cat); CMD=$(echo \"$INPUT\" | jq -r '.tool_input.command // \"\"'); if echo \"$CMD\" | grep -Eq '(^|[;&|[:space:]])(grep|rg|ag|ack|find)[[:space:]]'; then echo 'BLOQUEADO PELO GUARDRAIL: Busca textual via CLI (grep/rg/find) proibida. Use as ferramentas do codebase-memory-mcp.' >&2; exit 2; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "INPUT=$(cat); TARGET=$(echo \"$INPUT\" | jq -r '.tool_input.file_path // .tool_input.path // \"\"'); if echo \"$TARGET\" | grep -Eq '(\\.gradle|build/decomp|build/tmp|net/minecraft|com/mojang|\\.cache)'; then echo 'BLOQUEADO PELO GUARDRAIL: Leitura direta de cache Gradle ou vanilla descompilado proibida para economizar tokens. Trabalhe apenas em src/ e docs/.' >&2; exit 2; fi"
+          }
+        ]
+      }
+    ]
+  }
+}
