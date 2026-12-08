@@ -12,7 +12,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Client:** `client/ClientPayloadHandler` is only reached through lambdas in `ModNetwork`, so a dedicated server never loads it.
 - **Debug:** `/stealthcover state <state>` and `/stealthcover info` (op 2).
 
-Next is Etapa 2 (`CoverScanner`, keybind, movement, dash). Two design documents (in Portuguese) are the source of truth:
+**Etapa 2 (cover mechanics) done:**
+- **Geometry:** `cover/CoverScanner` reads real collision shapes (wall ≥0.9 high; low cover if under the 1.27 peek eye). It runs only on entry, dash and column change, and returns a `cover/CoverTrack` (line + edge-lock bounds) that is cached and synced.
+- **Movement:** the client simulates it (`client/CoverClientMovement`, math in `cover/CoverMovementHandler`); the server decides every transition and corrects drift in `CoverManager#tick`.
+- **Keys:** V cover, R peek (hold), G dash (only from a corner; follows the horizontal aim).
+- **Tests:** `gametest/CoverScannerGameTests`, template `data/stealthcover/structure/empty.nbt`.
+- **Open:** corner peek on a tall wall raises the hitbox but doesn't lean past the corner yet (needed before mob raycasts, Etapa 3).
+
+Next is Etapa 3 (mob stealth perception). Two design documents (in Portuguese) are the source of truth:
 
 - [stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md): MVP scope, dependencies, mappings, Blockbench MCP options, NixOS environment, staged pipeline (Etapas 0–5).
 - [regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md): the rules in the **Mandatory rules** section below come from this file.

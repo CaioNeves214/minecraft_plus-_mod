@@ -1,7 +1,8 @@
 package io.github.caioneves214.stealthcover.cover;
 
-import net.minecraft.core.BlockPos;
+import java.util.List;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -9,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
  * a player always logs in / respawns in {@link CoverState#NONE}).
  * <p>
  * Written only by the server ({@link CoverManager}). Clients receive a copy of the
- * synced fields through {@code CoverStateSyncPayload} and must never change it themselves.
+ * synced fields through {@code CoverStateSyncPayload} and must never change them themselves.
  */
 public final class PlayerCoverData {
     // --- synced to clients ---
@@ -19,11 +20,17 @@ public final class PlayerCoverData {
     private Direction wallNormal;
     /** Low barricade (top peek allowed) vs tall wall (corner peek only). */
     private boolean lowCover;
-
-    // --- server only (cached on cover entry so nothing is scanned per tick) ---
+    /** Cached wall bounds, so nothing is scanned per tick. Null outside cover (or debug states). */
     @Nullable
-    private BlockPos anchor;
+    private CoverTrack track;
+    /** Waypoints of the slide or dash in progress. */
+    private List<Vec3> path = List.of();
+
+    // --- local to each side ---
+    private int waypoint;
     private int stateTicks;
+    private long lastActionTick = Long.MIN_VALUE / 2;
+    private int checkedColumn = Integer.MIN_VALUE;
 
     public CoverState state() {
         return state;
@@ -39,8 +46,20 @@ public final class PlayerCoverData {
     }
 
     @Nullable
-    public BlockPos anchor() {
-        return anchor;
+    public CoverTrack track() {
+        return track;
+    }
+
+    public List<Vec3> path() {
+        return path;
+    }
+
+    public int waypoint() {
+        return waypoint;
+    }
+
+    void advanceWaypoint() {
+        waypoint++;
     }
 
     public int stateTicks() {
@@ -51,19 +70,42 @@ public final class PlayerCoverData {
         stateTicks++;
     }
 
-    /** Package-private: only {@link CoverManager} (server) and the client sync handler write state. */
-    void set(CoverState state, @Nullable Direction wallNormal, boolean lowCover, @Nullable BlockPos anchor) {
-        if (this.state != state) {
-            this.stateTicks = 0;
-        }
-        this.state = state;
-        this.wallNormal = state.isInCover() ? wallNormal : null;
-        this.lowCover = state.isInCover() && lowCover;
-        this.anchor = state.isInCover() ? anchor : null;
+    long lastActionTick() {
+        return lastActionTick;
     }
 
-    /** Applies a server snapshot on the client (anchor is server-only). */
-    public void applySync(CoverState state, @Nullable Direction wallNormal, boolean lowCover) {
-        set(state, wallNormal, lowCover, null);
+    void setLastActionTick(long tick) {
+        lastActionTick = tick;
+    }
+
+    /** Along-axis block column whose wall was last verified (server). */
+    int checkedColumn() {
+        return checkedColumn;
+    }
+
+    void setCheckedColumn(int column) {
+        checkedColumn = column;
+    }
+
+    /** Package-private: only {@link CoverManager} (server) and the client sync handler write state. */
+    void set(CoverState state, @Nullable Direction wallNormal, boolean lowCover,
+             @Nullable CoverTrack track, List<Vec3> path) {
+        if (this.state != state) {
+            this.stateTicks = 0;
+            this.waypoint = 0;
+            this.checkedColumn = Integer.MIN_VALUE;
+        }
+        boolean inCover = state.isInCover();
+        this.state = state;
+        this.wallNormal = inCover ? wallNormal : null;
+        this.lowCover = inCover && lowCover;
+        this.track = inCover ? track : null;
+        this.path = inCover ? List.copyOf(path) : List.of();
+    }
+
+    /** Applies a server snapshot on the client. */
+    public void applySync(CoverState state, @Nullable Direction wallNormal, boolean lowCover,
+                          @Nullable CoverTrack track, List<Vec3> path) {
+        set(state, wallNormal, lowCover, track, path);
     }
 }

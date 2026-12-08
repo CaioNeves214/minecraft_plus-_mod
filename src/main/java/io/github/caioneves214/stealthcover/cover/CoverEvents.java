@@ -8,6 +8,7 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -43,6 +44,14 @@ public final class CoverEvents {
     /** The client gets a new player entity on dimension change: start over outside cover (server). */
     @SubscribeEvent
     static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && ModAttachments.stateOf(player).isInCover()) {
+            CoverManager.exitCover(player);
+        }
+    }
+
+    /** Being hit pushes the player out of cover (server). */
+    @SubscribeEvent
+    static void onKnockBack(LivingKnockBackEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && ModAttachments.stateOf(player).isInCover()) {
             CoverManager.exitCover(player);
         }

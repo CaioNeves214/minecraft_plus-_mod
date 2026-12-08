@@ -7,6 +7,7 @@ import io.github.caioneves214.stealthcover.StealthCover;
 import io.github.caioneves214.stealthcover.cover.CoverManager;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -46,16 +47,18 @@ public final class StealthCoverCommand {
         ServerPlayer player = source.getPlayerOrException();
         // Debug only: pretend the wall is behind the player's back.
         Direction normal = state.isInCover() ? player.getDirection() : null;
-        CoverManager.setState(player, state, normal, true, player.blockPosition(), true);
+        // No track: forced states don't restrict movement.
+        CoverManager.setState(player, state, normal, true, null, List.of(), true);
         return info(source);
     }
 
     private static int info(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         PlayerCoverData data = ModAttachments.cover(player);
-        String msg = String.format(Locale.ROOT, "state=%s normal=%s low=%s ticks=%d | hitbox %.2f x %.2f, eye %.2f",
+        String msg = String.format(Locale.ROOT, "state=%s normal=%s low=%s ticks=%d | hitbox %.2f x %.2f, eye %.2f | pos %.2f %.2f %.2f | %s",
                 data.state(), data.wallNormal(), data.lowCover(), data.stateTicks(),
-                player.getBbWidth(), player.getBbHeight(), player.getEyeHeight());
+                player.getBbWidth(), player.getBbHeight(), player.getEyeHeight(),
+                player.getX(), player.getY(), player.getZ(), data.track());
         source.sendSuccess(() -> Component.literal(msg), false);
         return 1;
     }

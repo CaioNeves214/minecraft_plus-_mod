@@ -16,6 +16,9 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod(value = StealthCover.MODID, dist = Dist.CLIENT)
 public final class StealthCoverClient {
     public StealthCoverClient(IEventBus modEventBus, ModContainer modContainer) {
+        modEventBus.addListener(CoverKeyMappings::register);
+        NeoForge.EVENT_BUS.addListener(CoverKeyMappings::onClientTick);
+        NeoForge.EVENT_BUS.addListener(CoverClientMovement::onMovementInput);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientPayloadHandler.clear());
         StealthCover.LOGGER.info("Stealth & Cover client loading");
     }

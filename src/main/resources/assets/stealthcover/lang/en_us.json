@@ -1,2 +1,8 @@
 {
+  "key.categories.stealthcover": "Stealth & Cover",
+  "key.stealthcover.cover": "Take / leave cover",
+  "key.stealthcover.peek": "Peek (hold)",
+  "key.stealthcover.dash": "Dash to aimed cover",
+  "message.stealthcover.no_cover": "No cover nearby",
+  "message.stealthcover.no_dash_target": "No cover in that direction"
 }

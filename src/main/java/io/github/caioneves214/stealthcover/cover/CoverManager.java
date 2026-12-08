@@ -4,10 +4,13 @@ import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.StealthCover;
 import io.github.caioneves214.stealthcover.network.CoverActionPayload;
 import io.github.caioneves214.stealthcover.network.CoverStateSyncPayload;
+import java.util.List;
 import java.util.Optional;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,6 +19,15 @@ import org.jetbrains.annotations.Nullable;
  * {@link #setState}: validate the transition, store, resize the hitbox, sync to clients.
  */
 public final class CoverManager {
+    /** Minimum ticks between two scans asked by the same player (packet spam guard). */
+    private static final int SCAN_COOLDOWN = 4;
+    private static final double EDGE_TOLERANCE = 0.25;
+    /** Drift from the track that is corrected; beyond {@link #LOST_COVER} the player left it. */
+    private static final double MAX_DRIFT = 0.25;
+    private static final double LOST_COVER = 1.0;
+    private static final double ARRIVED = 0.2;
+    private static final int WALL_CHECK_INTERVAL = 10;
+
     private CoverManager() {}
 
     /** Entry point for {@link CoverActionPayload} intents. */
@@ -26,29 +38,84 @@ public final class CoverManager {
                 if (data.state().isInCover()) {
                     exitCover(player);
                 } else {
-                    // Etapa 2: CoverScanner finds the face (radius 3.5) and starts SLIDING_TO_COVER.
-                    StealthCover.LOGGER.debug("TOGGLE_COVER from {}: cover scanning not implemented yet", player.getScoreboardName());
+                    enterCover(player, data);
                 }
             }
             case PEEK_START -> {
-                if (data.state() == CoverState.IN_COVER) {
-                    setState(player, CoverState.PEEKING, data.wallNormal(), data.lowCover(), data.anchor(), false);
+                if (data.state() == CoverState.IN_COVER && canPeek(player, data)) {
+                    changeState(player, data, CoverState.PEEKING);
                 }
             }
             case PEEK_END -> {
                 if (data.state() == CoverState.PEEKING) {
-                    setState(player, CoverState.IN_COVER, data.wallNormal(), data.lowCover(), data.anchor(), false);
+                    changeState(player, data, CoverState.IN_COVER);
                 }
             }
-            case DASH -> {
-                // Etapa 2: find the aimed cover (≤7 blocks) and start COVER_DASH.
-                StealthCover.LOGGER.debug("DASH from {}: cover-to-cover dash not implemented yet", player.getScoreboardName());
-            }
+            case DASH -> dash(player, data);
         }
     }
 
+    private static void enterCover(ServerPlayer player, PlayerCoverData data) {
+        if (!canUseCover(player) || !player.onGround() || !takeScanSlot(player, data)) {
+            return;
+        }
+        CoverScanner.Spot spot = CoverScanner.findNearest(player.level(), player.position(), player.getYRot());
+        if (spot == null) {
+            player.displayClientMessage(Component.translatable("message.stealthcover.no_cover"), true);
+            return;
+        }
+        setState(player, CoverState.SLIDING_TO_COVER, spot.normal(), spot.low(), spot.track(),
+                List.of(spot.stand()), false);
+    }
+
+    private static void dash(ServerPlayer player, PlayerCoverData data) {
+        CoverTrack track = data.track();
+        Direction normal = data.wallNormal();
+        if (data.state() != CoverState.IN_COVER || track == null || normal == null
+                || !track.atEdge(player.position(), EDGE_TOLERANCE) || !takeScanSlot(player, data)) {
+            return;
+        }
+        CoverScanner.Dash dash = CoverScanner.findDash(player.level(), player.position(), player.getYRot(),
+                track, normal);
+        if (dash == null) {
+            player.displayClientMessage(Component.translatable("message.stealthcover.no_dash_target"), true);
+            return;
+        }
+        CoverScanner.Spot spot = dash.spot();
+        setState(player, CoverState.COVER_DASH, spot.normal(), spot.low(), spot.track(), dash.path(), false);
+    }
+
+    /** Low cover: peek over the top anywhere. Tall wall: only around a corner. Needs headroom. */
+    private static boolean canPeek(ServerPlayer player, PlayerCoverData data) {
+        CoverTrack track = data.track();
+        if (!data.lowCover() && track != null && !track.atEdge(player.position(), EDGE_TOLERANCE)) {
+            return false;
+        }
+        return player.level().noCollision(player,
+                CoverState.PEEKING.dimensions().makeBoundingBox(player.position()).deflate(1.0E-6));
+    }
+
+    private static boolean takeScanSlot(ServerPlayer player, PlayerCoverData data) {
+        long now = player.level().getGameTime();
+        if (now - data.lastActionTick() < SCAN_COOLDOWN) {
+            return false;
+        }
+        data.setLastActionTick(now);
+        return true;
+    }
+
+    private static boolean canUseCover(ServerPlayer player) {
+        return player.isAlive() && !player.isSpectator() && !player.isPassenger() && !player.isSleeping()
+                && !player.isFallFlying() && !player.getAbilities().flying && !player.isInWater();
+    }
+
     public static void exitCover(ServerPlayer player) {
-        setState(player, CoverState.NONE, null, false, null, true);
+        setState(player, CoverState.NONE, null, false, null, List.of(), true);
+    }
+
+    /** Same wall, new state; a finished slide or dash drops its path. */
+    private static void changeState(ServerPlayer player, PlayerCoverData data, CoverState next) {
+        setState(player, next, data.wallNormal(), data.lowCover(), data.track(), List.of(), false);
     }
 
     /**
@@ -58,14 +125,14 @@ public final class CoverManager {
      * @return true if the state was applied
      */
     public static boolean setState(ServerPlayer player, CoverState next, @Nullable Direction wallNormal,
-                                   boolean lowCover, @Nullable BlockPos anchor, boolean force) {
+                                   boolean lowCover, @Nullable CoverTrack track, List<Vec3> path, boolean force) {
         PlayerCoverData data = ModAttachments.cover(player);
         CoverState current = data.state();
         if (!force && !current.canTransitionTo(next)) {
             StealthCover.LOGGER.debug("Rejected cover transition {} -> {} for {}", current, next, player.getScoreboardName());
             return false;
         }
-        data.set(next, wallNormal, lowCover, anchor);
+        data.set(next, wallNormal, lowCover, track, path);
         player.refreshDimensions();
         sync(player);
         return true;
@@ -84,11 +151,77 @@ public final class CoverManager {
     private static CoverStateSyncPayload snapshot(ServerPlayer player) {
         PlayerCoverData data = ModAttachments.cover(player);
         return new CoverStateSyncPayload(player.getId(), data.state(),
-                Optional.ofNullable(data.wallNormal()), data.lowCover());
+                Optional.ofNullable(data.wallNormal()), data.lowCover(),
+                Optional.ofNullable(data.track()), data.path());
     }
 
     /** Called once per player tick on the server, only while in cover. */
     static void tick(ServerPlayer player) {
-        ModAttachments.cover(player).tick();
+        PlayerCoverData data = ModAttachments.cover(player);
+        data.tick();
+        if (!canUseCover(player) || player.fallDistance > 1.0F) {
+            exitCover(player);
+            return;
+        }
+        switch (data.state()) {
+            case SLIDING_TO_COVER -> tickMove(player, data, CoverMovementHandler.SLIDE_SPEED);
+            case COVER_DASH -> tickMove(player, data, CoverMovementHandler.DASH_SPEED);
+            case IN_COVER, PEEKING -> tickInCover(player, data);
+            case NONE -> {}
+        }
+    }
+
+    /** Slide / dash: wait for the client to arrive, with a timeout. */
+    private static void tickMove(ServerPlayer player, PlayerCoverData data, double speed) {
+        List<Vec3> path = data.path();
+        if (path.isEmpty()) {
+            return; // forced by the debug command
+        }
+        Vec3 end = path.get(path.size() - 1);
+        double remaining = CoverMovementHandler.horizontalDistance(player.position(), end);
+        if (remaining < ARRIVED) {
+            changeState(player, data, CoverState.IN_COVER);
+            return;
+        }
+        // Longest possible route is a few blocks beyond the dash range.
+        double timeout = (CoverScanner.DASH_RANGE + 3) / speed + 20;
+        if (data.state() == CoverState.SLIDING_TO_COVER) {
+            timeout = CoverScanner.ENTRY_RADIUS / speed + 20;
+        }
+        if (data.stateTicks() > timeout) {
+            exitCover(player);
+        }
+    }
+
+    /** Edge lock and wall integrity, from the cached track. */
+    private static void tickInCover(ServerPlayer player, PlayerCoverData data) {
+        CoverTrack track = data.track();
+        Direction normal = data.wallNormal();
+        if (track == null || normal == null) {
+            return; // forced by the debug command
+        }
+        Vec3 pos = player.position();
+        Vec3 allowed = track.closest(pos);
+        double drift = CoverMovementHandler.horizontalDistance(pos, allowed);
+        if (drift > LOST_COVER || Math.abs(pos.y - track.y()) > LOST_COVER) {
+            exitCover(player);
+            return;
+        }
+        if (drift > MAX_DRIFT) {
+            player.connection.teleport(allowed.x, pos.y, allowed.z, player.getYRot(), player.getXRot());
+            return;
+        }
+        // Read the wall only when the player reaches another column, or now and then (broken blocks).
+        int column = Mth.floor(track.along(pos));
+        if (column == data.checkedColumn() && data.stateTicks() % WALL_CHECK_INTERVAL != 0) {
+            return;
+        }
+        data.setCheckedColumn(column);
+        Boolean low = CoverScanner.lowCoverAt(player.level(), track, normal, pos);
+        if (low == null) {
+            exitCover(player);
+        } else if (low != data.lowCover()) {
+            setState(player, data.state(), normal, low, track, List.of(), true);
+        }
     }
 }

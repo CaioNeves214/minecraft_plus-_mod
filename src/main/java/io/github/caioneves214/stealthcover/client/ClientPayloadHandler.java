@@ -19,7 +19,8 @@ public final class ClientPayloadHandler {
     public static void handleCoverState(CoverStateSyncPayload payload) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && mc.level.getEntity(payload.entityId()) instanceof Player player) {
-            ModAttachments.cover(player).applySync(payload.state(), payload.wallNormal().orElse(null), payload.lowCover());
+            ModAttachments.cover(player).applySync(payload.state(), payload.wallNormal().orElse(null), payload.lowCover(),
+                    payload.track().orElse(null), payload.path());
             // Same hitbox as the server: EntityEvent.Size reads the state we just stored.
             player.refreshDimensions();
         }
