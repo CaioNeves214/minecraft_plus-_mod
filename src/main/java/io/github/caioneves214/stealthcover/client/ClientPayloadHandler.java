@@ -1,0 +1,44 @@
+package io.github.caioneves214.stealthcover.client;
+
+import io.github.caioneves214.stealthcover.ModAttachments;
+import io.github.caioneves214.stealthcover.network.CoverStateSyncPayload;
+import io.github.caioneves214.stealthcover.network.SuspicionSyncPayload;
+import it.unimi.dsi.fastutil.ints.Int2FloatMap;
+import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
+import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+
+/** Client side of the S2C payloads. Runs on the client main thread. */
+public final class ClientPayloadHandler {
+    /** Latest detectionLevel per mob id, read by the suspicion HUD (Etapa 4). */
+    private static final Int2FloatOpenHashMap SUSPICION = new Int2FloatOpenHashMap();
+
+    private ClientPayloadHandler() {}
+
+    public static void handleCoverState(CoverStateSyncPayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getEntity(payload.entityId()) instanceof Player player) {
+            ModAttachments.cover(player).applySync(payload.state(), payload.wallNormal().orElse(null), payload.lowCover());
+            // Same hitbox as the server: EntityEvent.Size reads the state we just stored.
+            player.refreshDimensions();
+        }
+    }
+
+    public static void handleSuspicion(SuspicionSyncPayload payload) {
+        if (payload.level() <= 0.0F) {
+            SUSPICION.remove(payload.mobId());
+        } else {
+            SUSPICION.put(payload.mobId(), payload.level());
+        }
+    }
+
+    public static Int2FloatMap suspicion() {
+        return Int2FloatMaps.unmodifiable(SUSPICION);
+    }
+
+    /** Called on disconnect so stale mob ids don't leak into the next world. */
+    public static void clear() {
+        SUSPICION.clear();
+    }
+}

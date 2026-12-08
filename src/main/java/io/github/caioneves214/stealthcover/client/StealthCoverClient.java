@@ -5,6 +5,8 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * Client-only entry point (never loaded on a dedicated server).
@@ -14,6 +16,7 @@ import net.neoforged.fml.common.Mod;
 @Mod(value = StealthCover.MODID, dist = Dist.CLIENT)
 public final class StealthCoverClient {
     public StealthCoverClient(IEventBus modEventBus, ModContainer modContainer) {
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientPayloadHandler.clear());
         StealthCover.LOGGER.info("Stealth & Cover client loading");
     }
 }

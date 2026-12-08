@@ -4,7 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-**Etapa 0 (bootstrap) done:** a NeoForge 1.21.1 project built from the official **ModDevGradle** MDK (the blueprint named NeoGradle; MDG is NeoForge's current recommendation), [shell.nix](shell.nix), and a git repo. Only the entry points exist so far: `StealthCover` (common) and `client/StealthCoverClient` (`dist = CLIENT`). Next is Etapa 1 (data and network contracts). Two design documents (in Portuguese) are the source of truth:
+**Etapa 0 (bootstrap) done:** a NeoForge 1.21.1 project built from the official **ModDevGradle** MDK (the blueprint named NeoGradle; MDG is NeoForge's current recommendation), [shell.nix](shell.nix), and a git repo. **Etapa 1 (contracts) done** on `feat/core-cover-stealth`:
+- **State:** `cover/CoverState` holds the transition table and the hitbox for each state. `cover/PlayerCoverData` lives in a transient Data Attachment (`ModAttachments.COVER`, never saved).
+- **Single writer:** `cover/CoverManager` is the only server-side writer. It validates the transition, stores it, calls `refreshDimensions()`, and syncs to self and trackers.
+- **Payloads** (`network/`): C2S `CoverActionPayload` (intent only: TOGGLE_COVER, PEEK_START/END, DASH); S2C `CoverStateSyncPayload` (entity id, so remote players resize too) and `SuspicionSyncPayload`.
+- **Hitbox:** applied through NeoForge's `EntityEvent.Size` in `cover/CoverEvents`, **not a Mixin**. Eye height is part of `EntityDimensions`, and the event fires on both sides on every `refreshDimensions()`, sneaking included.
+- **Client:** `client/ClientPayloadHandler` is only reached through lambdas in `ModNetwork`, so a dedicated server never loads it.
+- **Debug:** `/stealthcover state <state>` and `/stealthcover info` (op 2).
+
+Next is Etapa 2 (`CoverScanner`, keybind, movement, dash). Two design documents (in Portuguese) are the source of truth:
 
 - [stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md): MVP scope, dependencies, mappings, Blockbench MCP options, NixOS environment, staged pipeline (Etapas 0–5).
 - [regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md): the rules in the **Mandatory rules** section below come from this file.
@@ -18,8 +26,8 @@ Already configured: the guardrail hooks in [.claude/settings.json](.claude/setti
 Environment: **NixOS** (nixpkgs 25.05: X11 libs are `xorg.libX11` etc.).
 - **JDK 21 exists only inside `nix-shell`.** Run every Gradle command through it. `org.gradle.java.installations.auto-download=false` stops foojay from fetching a generic dynamic JDK. Add new system dependencies to [shell.nix](shell.nix), never as downloaded binaries. It also exports the LWJGL native libs on `LD_LIBRARY_PATH` for `runClient`.
 - **The project drive `/mnt/hd1t` is NTFS (`fuseblk`)**, owned by root with every file at mode 777:
-  - git needs `core.fileMode=false` (already set in the repo config) and a `safe.directory` exception;
-  - the user's global git config is managed by home-manager and read-only. Until the user adds the exception there, run git as `git -c "safe.directory=$PWD" ...`;
+  - git needs `core.fileMode=false` (already set in the repo config). New executable scripts must be marked with `git update-index --chmod=+x <file>`, as was done for `gradlew`;
+  - the `safe.directory` exception for this folder lives in the user's home-manager config (`~/nixos-config/home/git.nix`). The global git config is read-only;
   - avoid symlinks and `:` in filenames.
 - The Gradle cache stays in `~/.gradle` (ext4 root, ~50 GB free); don't move it to the NTFS drive.
 
@@ -31,7 +39,7 @@ A Minecraft 1.21.1 Java mod with tactical stealth and a fluid cover system:
 - **Mob perception** replaces vanilla line of sight with `detectionLevel` (0→1). It is filled by: 0 visible points → decay of −0.02f/tick; 1 point → slow, scaled by light (0.3 dark to 1.0 full); 2–3 points → fast. `setTarget` is called only at 1.0.
 - **Animations** are made in Blockbench (via the Blockbench MCP) and played with PlayerAnimationLib (KosmX) `ModifierLayer`s. The rig's root body bone must be named `torso`, not `body`. The JSONs go in `src/main/resources/assets/<modid>/player_animation/`.
 
-Planned packages under `io.github.caioneves214.stealthcover`: `cover` (state, player data, `CoverScanner`, `CoverMovementHandler`), `stealth` (`VisionSensor`, `MultiPointRaycaster`, `SuspicionTracker`), `network` (C2S intents, S2C state/suspicion sync), `mixin` (minimal: `Player#getDimensions`, `getStandingEyeHeight`, client camera), `client` (animation layers, keybinds, suspicion HUD).
+Planned packages under `io.github.caioneves214.stealthcover`: `cover` (state, player data, `CoverScanner`, `CoverMovementHandler`), `stealth` (`VisionSensor`, `MultiPointRaycaster`, `SuspicionTracker`), `network` (C2S intents, S2C state/suspicion sync), `mixin` (only where no NeoForge event exists, e.g. the camera offset; the hitbox needs none), `command` (debug), `client` (animation layers, keybinds, suspicion HUD).
 
 ## Commands
 

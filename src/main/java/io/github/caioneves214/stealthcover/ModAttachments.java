@@ -1,0 +1,37 @@
+package io.github.caioneves214.stealthcover;
+
+import io.github.caioneves214.stealthcover.cover.CoverState;
+import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
+import java.util.function.Supplier;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+
+public final class ModAttachments {
+    private static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, StealthCover.MODID);
+
+    /** No serializer on purpose: cover state is transient (never saved, not copied on death). */
+    public static final Supplier<AttachmentType<PlayerCoverData>> COVER =
+            ATTACHMENT_TYPES.register("cover", () -> AttachmentType.builder(PlayerCoverData::new).build());
+
+    private ModAttachments() {}
+
+    static void register(IEventBus modEventBus) {
+        ATTACHMENT_TYPES.register(modEventBus);
+    }
+
+    /** Cover data of a player, created on first access (state NONE). */
+    public static PlayerCoverData cover(Player player) {
+        return player.getData(COVER);
+    }
+
+    /** Current state without creating the attachment for players that never used cover. */
+    public static CoverState stateOf(Player player) {
+        return player.hasData(COVER)
+                ? player.getData(COVER).state()
+                : CoverState.NONE;
+    }
+}
