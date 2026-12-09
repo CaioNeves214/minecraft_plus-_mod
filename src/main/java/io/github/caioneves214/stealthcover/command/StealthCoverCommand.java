@@ -7,27 +7,37 @@ import io.github.caioneves214.stealthcover.StealthCover;
 import io.github.caioneves214.stealthcover.cover.CoverManager;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
+import io.github.caioneves214.stealthcover.stealth.SuspicionTracker;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
  * Debug command for testing the contracts in game (op level 2):
  * <pre>
  * /stealthcover state &lt;none|sliding_to_cover|in_cover|peeking|cover_dash&gt;   force a state on yourself
  * /stealthcover info                                                       print state + real hitbox
+ * /stealthcover suspicion                                                  toggle a live detection readout
  * </pre>
  * Check the hitbox with F3+B.
  */
 @EventBusSubscriber(modid = StealthCover.MODID)
 public final class StealthCoverCommand {
+    /** Players with the detection readout on (debug, forgotten on restart). */
+    private static final Set<UUID> WATCHING = new HashSet<>();
+
     private StealthCoverCommand() {}
 
     @SubscribeEvent
@@ -40,7 +50,37 @@ public final class StealthCoverCommand {
         event.getDispatcher().register(Commands.literal(StealthCover.MODID)
                 .requires(src -> src.hasPermission(2))
                 .then(state)
-                .then(Commands.literal("info").executes(ctx -> info(ctx.getSource()))));
+                .then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))
+                .then(Commands.literal("suspicion").executes(ctx -> toggleSuspicion(ctx.getSource()))));
+    }
+
+    private static int toggleSuspicion(CommandSourceStack source) throws CommandSyntaxException {
+        UUID id = source.getPlayerOrException().getUUID();
+        boolean on = WATCHING.add(id);
+        if (!on) {
+            WATCHING.remove(id);
+        }
+        source.sendSuccess(() -> Component.literal("suspicion readout " + (on ? "on" : "off")), false);
+        return 1;
+    }
+
+    /** Action bar: every nearby mob that currently suspects this player. */
+    @SubscribeEvent
+    static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 4 != 0
+                || !WATCHING.contains(player.getUUID())) {
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        for (Mob mob : player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(32),
+                m -> m.hasData(ModAttachments.SUSPICION))) {
+            SuspicionTracker.Entry entry = mob.getData(ModAttachments.SUSPICION).get(player.getUUID());
+            if (entry != null) {
+                text.append(String.format(Locale.ROOT, "%s %d%% (%d pt)%s  ", mob.getName().getString(),
+                        Math.round(entry.level() * 100), entry.visiblePoints(), entry.engaged() ? " !" : ""));
+            }
+        }
+        player.displayClientMessage(Component.literal(text.isEmpty() ? "unseen" : text.toString().strip()), true);
     }
 
     private static int forceState(CommandSourceStack source, CoverState state) throws CommandSyntaxException {

@@ -17,9 +17,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Movement:** the client simulates it (`client/CoverClientMovement`, math in `cover/CoverMovementHandler`); the server decides every transition and corrects drift in `CoverManager#tick`.
 - **Keys:** V cover, R peek (hold), G dash (only from a corner; follows the horizontal aim).
 - **Tests:** `gametest/CoverScannerGameTests`, template `data/stealthcover/structure/empty.nbt`.
-- **Open:** corner peek on a tall wall raises the hitbox but doesn't lean past the corner yet (needed before mob raycasts, Etapa 3).
 
-Next is Etapa 3 (mob stealth perception). Two design documents (in Portuguese) are the source of truth:
+**Etapa 3 (mob stealth perception) done:**
+- **Who:** vanilla hostiles listed in the entity type tag `stealthcover:stealth_perception` (no custom `StealthMob` entity; brain-based mobs and endermen are left out).
+- **Sensor:** `stealth/VisionSensor` runs every 4 ticks (range → 100° cone → `stealth/MultiPointRaycaster`). `stealth/SuspicionTracker` holds the per-player level and rates, in a transient attachment (`ModAttachments.SUSPICION`).
+- **Targeting:** `stealth/StealthEvents` cancels `LivingChangeTargetEvent` until the level reaches 1.0; the mob stays engaged until it drains to 0. Being hit fills it at once. No Mixin.
+- **Corner peek:** the hitbox doesn't lean; only the head raycast point moves past the corner (`CoverTrack#leanAlong`). Camera and animation must match it in Etapa 4.
+- **Debug:** `/stealthcover suspicion` toggles a live action bar readout.
+- **Tests:** `gametest/VisionGameTests`.
+
+Next is Etapa 4 (animations and over-the-shoulder camera). Two design documents (in Portuguese) are the source of truth:
 
 - [stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md): MVP scope, dependencies, mappings, Blockbench MCP options, NixOS environment, staged pipeline (Etapas 0–5).
 - [regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md): the rules in the **Mandatory rules** section below come from this file.

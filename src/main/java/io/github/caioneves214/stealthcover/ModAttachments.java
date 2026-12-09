@@ -2,6 +2,7 @@ package io.github.caioneves214.stealthcover;
 
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
+import io.github.caioneves214.stealthcover.stealth.SuspicionTracker;
 import java.util.function.Supplier;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.IEventBus;
@@ -16,6 +17,10 @@ public final class ModAttachments {
     /** No serializer on purpose: cover state is transient (never saved, not copied on death). */
     public static final Supplier<AttachmentType<PlayerCoverData>> COVER =
             ATTACHMENT_TYPES.register("cover", () -> AttachmentType.builder(PlayerCoverData::new).build());
+
+    /** On perceptive mobs: what each one knows about each player. Transient like {@link #COVER}. */
+    public static final Supplier<AttachmentType<SuspicionTracker>> SUSPICION =
+            ATTACHMENT_TYPES.register("suspicion", () -> AttachmentType.builder(SuspicionTracker::new).build());
 
     private ModAttachments() {}
 

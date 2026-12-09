@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 public final class CoverManager {
     /** Minimum ticks between two scans asked by the same player (packet spam guard). */
     private static final int SCAN_COOLDOWN = 4;
-    private static final double EDGE_TOLERANCE = 0.25;
+    public static final double EDGE_TOLERANCE = 0.25;
     /** Drift from the track that is corrected; beyond {@link #LOST_COVER} the player left it. */
     private static final double MAX_DRIFT = 0.25;
     private static final double LOST_COVER = 1.0;

@@ -27,6 +27,9 @@ public record CoverTrack(boolean alongX, double line, double min, double max, do
             ByteBufCodecs.DOUBLE, CoverTrack::y,
             CoverTrack::new);
 
+    /** From the track's end to the head of a player leaning out: 0.3 to the corner, 0.15 past it. */
+    private static final double LEAN = 0.45;
+
     public double along(Vec3 v) {
         return alongX ? v.x : v.z;
     }
@@ -47,6 +50,12 @@ public record CoverTrack(boolean alongX, double line, double min, double max, do
     /** The point of the track closest to {@code pos}. */
     public Vec3 closest(Vec3 pos) {
         return vec(clamp(along(pos)), y, line);
+    }
+
+    /** Along coordinate of the head when leaning out of the corner nearest to {@code pos}. */
+    public double leanAlong(Vec3 pos) {
+        double a = along(pos);
+        return max - a <= a - min ? max + LEAN : min - LEAN;
     }
 
     /** True if {@code pos} is at one of the corners of the cover. */
