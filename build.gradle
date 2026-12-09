@@ -27,11 +27,11 @@ sourceSets.main.resources {
 }
 
 repositories {
-    // PlayerAnimationLib (KosmX)
+    // Player Animation Library (PAL) and its mochafloats dependency
     maven {
-        name = 'KosmX'
-        url = 'https://maven.kosmx.dev/'
-        content { includeGroup 'dev.kosmx.player-anim' }
+        name = 'RedlanceMinecraft'
+        url = 'https://repo.redlance.org/public'
+        content { includeGroupByRegex 'com\\.zigythebird.*' }
     }
     // Modrinth Maven: dev-only optimization mods (Sodium, Lithium, FerriteCore)
     exclusiveContent {
@@ -131,8 +131,12 @@ configurations {
 }
 
 dependencies {
-    // Player animation layers (ModifierLayer, fades, easing). Required at runtime by users too.
-    implementation "dev.kosmx.player-anim:player-animation-lib-forge:${playeranim_version}"
+    // Player animation layers (controllers, fades, easing). Required at runtime by users too.
+    implementation("com.zigythebird.playeranim:PlayerAnimationLibNeo:${playeranim_version}") {
+        // The Neo jar already contains the core classes. The separate Core module only drags in
+        // gson/slf4j versions that clash with the ones Minecraft pins.
+        exclude group: 'com.zigythebird.playeranim', module: 'PlayerAnimationLibCore'
+    }
 
     // Optimization mods for the test client only: localRuntime = present in runClient, never published.
     localRuntime "maven.modrinth:sodium:${sodium_version}"

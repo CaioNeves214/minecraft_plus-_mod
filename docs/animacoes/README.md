@@ -34,53 +34,50 @@ A lista de ferramentas do MCP muda conforme o projeto aberto e o modo (Editar, P
 
 ## 3. Fluxo de uma animação
 
-1. Aba **Animar**: crie a animação com o mesmo nome do id (por exemplo `cover_idle`) e ponha os
-   keyframes nos bones.
-2. Exporte pelo PAL Bend Player Tools como **Emote JSON** para
-   `src/main/resources/assets/stealthcover/player_animations/<nome>.json`.
-3. Confira que o JSON tem `"version": 3`, a chave `"emote"` e `"name"` igual ao id.
-4. **Corrija o export antes de usar** (ver abaixo).
-5. No jogo: `./gradlew processResources` (dentro do `nix-shell`) e depois F3+T.
+A fonte das animações é o `stealthcover_player.bbmodel`: as seis estão salvas nele.
 
-Para importar: **PAL: Import Player Animation** (tecla `F` e busque por "Import Player").
-Para exportar: **PAL: Export Player Animation**, com "Export Type" = **PAL Emote**.
+1. Aba **Animar**: edite os keyframes. O nome da animação é o id (por exemplo `cover_idle`).
+2. **PAL: Export Player Animation** (ou tecla `F` e busque "Export Player"), com
+   "Export Type" = **Animations JSON** e "Animation Scope" = **All Animations**. Salve fora do mod.
+3. Divida o export em um arquivo por animação:
+   `python3 docs/animacoes/dividir_export.py <export.json>`
+4. Revise o diff. No jogo: `./gradlew processResources` (dentro do `nix-shell`) e depois F3+T.
 
-### O que se perde na ida e volta (testado com `cover_idle.json`, PAL Bend 0.4.0)
+Para importar: **PAL: Import Player Animation**.
 
-Os 18 valores de ângulo, o `endTick` e as partes voltam iguais. Muda o seguinte:
+No seletor de arquivo, Enter não confirma (clique em "Salvar") e a extensão é acrescentada ao
+nome digitado (`nome.json.json`).
 
-| Campo | Original | Exportado |
-| :--- | :--- | :--- |
-| `easing` | `linear` e `inOutSine` | tudo `LINEAR` |
-| `returnTick` | `0` | `1` |
-| `isLoop` | `true` | `"true"` (texto) |
-| `degrees` | `true` | `false` (valores em radianos) |
-| keyframes | ticks 0, 20, 40 | ticks 0, 20, 40 e 40.001 |
+### O formato (PAL JSON, testado com o PAL Bend 0.4.0)
 
-- O easing se perde já na importação: os keyframes no Blockbench guardam só `interpolation: linear`.
-  Hipótese não testada: o plugin GeckoLib pode ser o que guarda o campo `easing`.
-- Enquanto isso não for resolvido, **não sobrescreva um JSON do mod com o export sem revisar**.
-- O seletor de arquivo acrescenta a extensão ao nome digitado (`nome.json.json`).
-
-Depois da migração para a PAL, o export passa a ser "PAL JSON". Atualize esta seção nessa hora.
+Os valores saem como no editor, com **rotação X e Y e posição X invertidas**. Tempos em segundos,
+`"loop": true`, rotação em graus, posição em pixels. O easing por keyframe não foi testado: as
+animações usam keyframes lineares próximos uns dos outros.
 
 ## 4. Convenções
 
 - 20 ticks = 1 s.
-- Ângulos em graus no editor e nos JSONs escritos à mão; o export Emote grava em radianos.
-- O bone do tronco é `torso`.
-- `body` move o jogador inteiro e não deve ser usado para inclinar o tronco. O rig padrão do
-  plugin **não tem** o grupo `body`; nenhuma animação do mod usa essa parte.
-- Bones do rig: `head`, `torso`, `right_arm`, `left_arm`, `right_leg`, `left_leg`,
-  `right_item`, `left_item` e os `*_bend`.
+- Eixos no editor: +X é a direita do jogador, +Y para cima, -Z para a frente. Rotação X **negativa**
+  inclina o tronco para a frente; X **positiva** leva braço ou perna para a frente; Z positiva leva a
+  ponta do membro para +X.
+- `torso` é só o tronco; `body` moveria o jogador inteiro e o rig não o tem.
+- **As partes são independentes.** Cabeça, braços e pernas não acompanham o tronco: ao inclinar ou
+  abaixar o tronco, dê posição a todas as partes para o corpo não se separar.
+- **Não ponha keyframe de rotação na cabeça**: sem ele, ela segue a câmera. Eixo sem keyframe fica
+  com o valor vanilla.
+- Os `*_bend` não aparecem no jogo (a PAL pura não dobra os membros): não os use. Sem joelhos, o
+  agachamento é feito abaixando o quadril e abrindo as pernas para a frente e para trás.
+- Alturas atuais do topo da cabeça (em pé = 32 px): idle ~20, slide ~22, strafe ~23, dash 24–26,
+  peek 26.
 - O template não passa a rotação do torso para a cabeça e os braços (ver "Link Parts" no plugin).
 - O projeto base é criado em **Arquivo > Novo > PAL Bend Player Animation** (não a variante
   DragonCore). Ao salvar, o seletor pode acrescentar `.geo` ao nome; confira o arquivo gravado.
 
 ## 5. Prints para revisão
 
-- Pelo MCP: posicione a linha do tempo e capture de frente, de perfil e em 3/4.
-- No jogo: F5 e um print da janela.
+- Pelo MCP: posicione a linha do tempo e mova a câmera (lado, frente, 3/4). O print da janela
+  inteira sai desatualizado quando o Blockbench está num workspace que não está visível.
+- No jogo: F5 e um print da janela. `/stealthcover state <estado>` mantém uma pose parada.
 
 ## Referências
 

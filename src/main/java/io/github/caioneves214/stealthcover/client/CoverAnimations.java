@@ -1,12 +1,13 @@
 package io.github.caioneves214.stealthcover.client;
 
-import dev.kosmx.playerAnim.api.layered.IAnimation;
-import dev.kosmx.playerAnim.api.layered.ModifierLayer;
-import dev.kosmx.playerAnim.api.layered.modifier.AbstractFadeModifier;
-import dev.kosmx.playerAnim.core.util.Ease;
-import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationAccess;
-import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationFactory;
-import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
+import com.zigythebird.playeranim.animation.PlayerAnimResources;
+import com.zigythebird.playeranim.animation.PlayerAnimationController;
+import com.zigythebird.playeranim.api.PlayerAnimationAccess;
+import com.zigythebird.playeranim.api.PlayerAnimationFactory;
+import com.zigythebird.playeranimcore.animation.layered.ModifierLayer;
+import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeModifier;
+import com.zigythebird.playeranimcore.easing.EasingType;
+import com.zigythebird.playeranimcore.enums.PlayState;
 import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.StealthCover;
 import java.util.HashMap;
@@ -21,7 +22,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 /**
- * Plays the cover animations (PlayerAnimationLib) on every player in view. The client only
+ * Plays the cover animations (Player Animation Library) on every player in view. The client only
  * reads the cover state the server synced: it never decides anything, and never touches the hitbox.
  */
 final class CoverAnimations {
@@ -29,6 +30,8 @@ final class CoverAnimations {
     private static final int PRIORITY = 42;
     private static final int FADE_IN_TICKS = 4;
     private static final int FADE_OUT_TICKS = 6;
+    /** A slide lasts only a few ticks, so its pose has to arrive faster than the others. */
+    private static final int SLIDE_FADE_IN_TICKS = 2;
     /** Blocks per tick along the body's left-right axis above which a player counts as strafing. */
     private static final double STRAFE_SPEED = 0.02;
 
@@ -47,7 +50,7 @@ final class CoverAnimations {
 
     static void register(FMLClientSetupEvent event) {
         PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(LAYER, PRIORITY,
-                player -> new ModifierLayer<IAnimation>());
+                player -> new ModifierLayer<PlayerAnimationController>());
     }
 
     static void clear() {
@@ -110,22 +113,26 @@ final class CoverAnimations {
 
     @SuppressWarnings("unchecked")
     private static void play(AbstractClientPlayer player, String name) {
-        var layer = (ModifierLayer<IAnimation>) PlayerAnimationAccess.getPlayerAssociatedData(player).get(LAYER);
+        var layer = (ModifierLayer<PlayerAnimationController>) PlayerAnimationAccess.getPlayerAnimationLayer(player, LAYER);
         if (layer == null) {
             return;
         }
         if (name.isEmpty()) {
-            layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(FADE_OUT_TICKS, Ease.INOUTSINE), null);
+            layer.replaceAnimationWithFade(
+                    AbstractFadeModifier.standardFadeIn(FADE_OUT_TICKS, EasingType.EASE_IN_OUT_SINE), null);
         } else {
-            var animation = PlayerAnimationRegistry.getAnimation(id(name));
-            if (animation == null) {
+            if (!PlayerAnimResources.hasAnimation(id(name))) {
                 if (MISSING.add(name)) {
                     StealthCover.LOGGER.warn("Missing player animation {}", id(name));
                 }
                 return;
             }
-            layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(FADE_IN_TICKS, Ease.OUTCUBIC),
-                    animation.playAnimation());
+            // One controller per switch, so the outgoing animation keeps playing while the fade blends it out.
+            var controller = new PlayerAnimationController(player, (self, data, setter) -> PlayState.STOP);
+            controller.triggerAnimation(id(name));
+            int fadeIn = name.equals("cover_enter_slide") ? SLIDE_FADE_IN_TICKS : FADE_IN_TICKS;
+            layer.replaceAnimationWithFade(
+                    AbstractFadeModifier.standardFadeIn(fadeIn, EasingType.EASE_OUT_CUBIC), controller);
         }
         StealthCover.LOGGER.debug("Cover animation for {}: {}", player.getScoreboardName(), name.isEmpty() ? "(none)" : name);
         CURRENT.put(player.getUUID(), name);

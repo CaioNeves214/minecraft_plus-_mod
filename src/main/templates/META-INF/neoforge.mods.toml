@@ -26,9 +26,9 @@ Tactical stealth and fluid cover: mobs perceive the player through a vision cone
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    modId="playeranimator"
+    modId="player_animation_library"
     type="required"
-    versionRange="[2.0,)"
+    versionRange="[1.1.6,)"
     ordering="NONE"
     # Animations are client-only; a dedicated server doesn't need PlayerAnimationLib.
     side="CLIENT"

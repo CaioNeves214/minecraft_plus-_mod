@@ -28,18 +28,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Etapa 4 (animations + camera), animations done:**
 - **Layer:** `client/CoverAnimations` registers one `ModifierLayer` per player (priority 42) and, every client tick, picks the animation from the synced cover state (slide / idle / strafe left-right by lateral speed along the body / peek / dash), with a fade-in of 4 ticks and a fade-out of 6. Idle and strafe changes wait 3 ticks, which hides arrival drift. The client only reads the state, never changes it.
-- **Files:** `assets/stealthcover/player_animations/cover_*.json` (plural folder; the lib 2.0 warns about the singular). Written by hand in the Emotecraft JSON format (degrees, `torso` bone, `isLoop` needs `returnTick`), before Blockbench was set up. They are first-draft poses meant to be refined in Blockbench.
-- **Library status:** PlayerAnimationLib's author says it is no longer maintained and points to PAL. 2.0.4 works on 1.21.1; revisit only if it breaks.
+- **Files:** `assets/stealthcover/player_animations/cover_*.json`, in PAL's own JSON format, exported from `docs/animacoes/stealthcover_player.bbmodel` (the source) and split with `docs/animacoes/dividir_export.py`. Parts are independent, so every part carries a position; the head has no rotation keys and follows the camera.
+- **Library:** Player Animation Library (PAL, ZigyTheBird) 1.1.6, which replaced KosmX PlayerAnimator. Each switch builds a new `PlayerAnimationController` inside the player's `ModifierLayer`, so fades work as before; the slide fades in over 2 ticks because it only lasts a few.
 - **Debug:** the log line `Cover animation for <player>: <name>` (debug level) shows each switch. Reload the JSONs in game with `./gradlew processResources` then F3+T.
 - **Still open:** over-the-shoulder camera (the lateral offset needs a Mixin on `Camera`, no NeoForge event moves it) and the visual lean of a corner peek, which should match `CoverTrack#leanAlong`. The suspicion HUD was tried and removed at the user's request.
 
-Next: migrate from PlayerAnimator (KosmX) to PAL and refine the cover animations in Blockbench, then the Etapa 4 camera. Two design documents (in Portuguese) are the source of truth:
+Next: the Etapa 4 camera. Two design documents (in Portuguese) are the source of truth:
 
 - [stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md): MVP scope, dependencies, mappings, Blockbench MCP options, NixOS environment, staged pipeline (Etapas 0–5).
 - [regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md): the rules in the **Mandatory rules** section below come from this file.
 
 Decided: **NeoForge 1.21.1** (`neo_version` in `gradle.properties`), modid `stealthcover`, base package **`io.github.caioneves214.stealthcover`**. Dependency versions live in `gradle.properties`:
-- PlayerAnimationLib comes from `maven.kosmx.dev` as `player-animation-lib-forge` (the NeoForge build for 1.21.1). It is declared `side="CLIENT"` in [neoforge.mods.toml](src/main/templates/META-INF/neoforge.mods.toml), the template Gradle expands from `gradle.properties`.
+- PAL comes from `repo.redlance.org/public` as `PlayerAnimationLibNeo`, with its separate `Core` module excluded (the Neo jar already has those classes, and Core clashes with Minecraft's gson/slf4j). Mod id `player_animation_library`, declared `side="CLIENT"` in [neoforge.mods.toml](src/main/templates/META-INF/neoforge.mods.toml), the template Gradle expands from `gradle.properties`.
 - Sodium, Lithium and FerriteCore come from the Modrinth Maven as `localRuntime`. That is the MDK's equivalent of the rules' `runtimeOnly`: present in `runClient`, never published.
 
 Already configured: the guardrail hooks in [.claude/settings.json](.claude/settings.json), and `codebase-memory-mcp` v0.12.1 (installed in the user's nix profile and registered in [.mcp.json](.mcp.json), confined by `CBM_ALLOWED_ROOT` to this directory), with [.cbmignore](.cbmignore) limiting the index.
@@ -51,7 +51,7 @@ Environment: **NixOS** (nixpkgs 25.05: X11 libs are `xorg.libX11` etc.).
   - the `safe.directory` exception for this folder lives in the user's home-manager config (`~/nixos-config/home/git.nix`). The global git config is read-only;
   - avoid symlinks and `:` in filenames.
 - The Gradle cache stays in `~/.gradle` (ext4 root, ~50 GB free); don't move it to the NTFS drive.
-- **Animation tooling:** Blockbench 5.1.6 (from nixos-unstable, declared in `~/nixos-config/home/dev.nix`) with the plugins MCP (`jasonjgardner/blockbench-mcp-plugin` v1.10.1, loaded from `~/.local/share/blockbench-plugins/mcp.js`, `risky_eval` off) and PAL Bend Player Tools. The `blockbench` MCP server in [.mcp.json](.mcp.json) is HTTP on `localhost:3000/bb-mcp` and only exists while Blockbench is open. Workflow, rig and references: [docs/animacoes/README.md](docs/animacoes/README.md). **The PAL Bend "PAL Emote" export is not lossless** (easing becomes linear, `returnTick` 0 becomes 1): don't overwrite a mod JSON with it unreviewed.
+- **Animation tooling:** Blockbench 5.1.6 (from nixos-unstable, declared in `~/nixos-config/home/dev.nix`) with the plugins MCP (`jasonjgardner/blockbench-mcp-plugin` v1.10.1, loaded from `~/.local/share/blockbench-plugins/mcp.js`, `risky_eval` off) and PAL Bend Player Tools. The `blockbench` MCP server in [.mcp.json](.mcp.json) is HTTP on `localhost:3000/bb-mcp` and only exists while Blockbench is open. Workflow, rig and references: [docs/animacoes/README.md](docs/animacoes/README.md). Export with PAL Bend's "Animations JSON" (not "PAL Emote", which loses data).
 
 ## What is being built
 
@@ -59,7 +59,7 @@ A Minecraft 1.21.1 Java mod with tactical stealth and a fluid cover system:
 
 - **Player state machine** `CoverState`: `NONE → SLIDING_TO_COVER → IN_COVER ⇄ PEEKING`, plus `COVER_DASH` (a crouched run to another cover ≤7 blocks away). The hitbox height is ~1.0f in `IN_COVER`/`COVER_DASH`, ~1.5f in `PEEKING` and 1.8f in `NONE`.
 - **Mob perception** replaces vanilla line of sight with `detectionLevel` (0→1). It is filled by: 0 visible points → decay of −0.02f/tick; 1 point → slow, scaled by light (0.3 dark to 1.0 full); 2–3 points → fast. `setTarget` is called only at 1.0.
-- **Animations** are made in Blockbench (via the Blockbench MCP) and played with PlayerAnimationLib (KosmX) `ModifierLayer`s. The rig's root body bone must be named `torso`, not `body`. The JSONs go in `src/main/resources/assets/<modid>/player_animations/` (plural: PlayerAnimationLib 2.0 warns about the singular).
+- **Animations** are made in Blockbench (via the Blockbench MCP) and played with Player Animation Library (PAL) `ModifierLayer`s. The torso bone is named `torso` (`body` moves the whole player). The JSONs go in `src/main/resources/assets/<modid>/player_animations/`.
 
 Planned packages under `io.github.caioneves214.stealthcover`: `cover` (state, player data, `CoverScanner`, `CoverMovementHandler`), `stealth` (`VisionSensor`, `MultiPointRaycaster`, `SuspicionTracker`), `network` (C2S intents, S2C state/suspicion sync), `mixin` (only where no NeoForge event exists, e.g. the camera offset; the hitbox needs none), `command` (debug), `client` (animation layers, keybinds, suspicion HUD).
 
