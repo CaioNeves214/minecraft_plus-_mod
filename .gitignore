@@ -41,3 +41,7 @@ repo/
 
 ### Claude Code ###
 .claude/settings.local.json
+
+### Referências de animação (terceiros, só para estudo) ###
+docs/animacoes/referencias/*
+!docs/animacoes/referencias/FONTES.md

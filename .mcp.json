@@ -6,6 +6,10 @@
       "env": {
         "CBM_ALLOWED_ROOT": "/mnt/hd1t/Projetos/Minecraft Mod"
       }
+    },
+    "blockbench": {
+      "type": "http",
+      "url": "http://localhost:3000/bb-mcp"
     }
   }
 }
