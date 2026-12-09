@@ -10,16 +10,21 @@ import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * Client-only entry point (never loaded on a dedicated server).
- * Keybinds, PlayerAnimationLib layers, camera offset and the suspicion HUD are registered from here.
+ * Keybinds, PlayerAnimationLib layers and the camera offset are registered from here.
  * The client never changes the hitbox: it only sends intents and renders.
  */
 @Mod(value = StealthCover.MODID, dist = Dist.CLIENT)
 public final class StealthCoverClient {
     public StealthCoverClient(IEventBus modEventBus, ModContainer modContainer) {
         modEventBus.addListener(CoverKeyMappings::register);
+        modEventBus.addListener(CoverAnimations::register);
         NeoForge.EVENT_BUS.addListener(CoverKeyMappings::onClientTick);
         NeoForge.EVENT_BUS.addListener(CoverClientMovement::onMovementInput);
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientPayloadHandler.clear());
+        NeoForge.EVENT_BUS.addListener(CoverAnimations::onClientTick);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            ClientPayloadHandler.clear();
+            CoverAnimations.clear();
+        });
         StealthCover.LOGGER.info("Stealth & Cover client loading");
     }
 }

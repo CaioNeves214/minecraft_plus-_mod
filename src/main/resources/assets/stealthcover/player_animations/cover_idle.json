@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "name": "cover_idle",
+  "author": "stealthcover",
+  "emote": {
+    "beginTick": 0,
+    "endTick": 40,
+    "isLoop": true,
+    "returnTick": 0,
+    "degrees": true,
+    "moves": [
+      { "tick": 0,  "easing": "linear",       "torso": { "pitch": 32 }, "head": { "pitch": -30 }, "rightArm": { "pitch": -55 }, "leftArm": { "pitch": -60 }, "rightLeg": { "pitch": -25 }, "leftLeg": { "pitch": 18 } },
+      { "tick": 20, "easing": "inOutSine",    "torso": { "pitch": 36 }, "head": { "pitch": -33 }, "rightArm": { "pitch": -58 }, "leftArm": { "pitch": -63 }, "rightLeg": { "pitch": -25 }, "leftLeg": { "pitch": 18 } },
+      { "tick": 40, "easing": "inOutSine",    "torso": { "pitch": 32 }, "head": { "pitch": -30 }, "rightArm": { "pitch": -55 }, "leftArm": { "pitch": -60 }, "rightLeg": { "pitch": -25 }, "leftLeg": { "pitch": 18 } }
+    ]
+  }
+}
