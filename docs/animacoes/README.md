@@ -34,7 +34,7 @@ A lista de ferramentas do MCP muda conforme o projeto aberto e o modo (Editar, P
 
 ## 3. Fluxo de uma animação
 
-A fonte das animações é o `stealthcover_player.bbmodel`: as seis estão salvas nele.
+A fonte das animações é o `stealthcover_player.bbmodel`: as dez estão salvas nele.
 
 1. Aba **Animar**: edite os keyframes. O nome da animação é o id (por exemplo `cover_idle`).
 2. **PAL: Export Player Animation** (ou tecla `F` e busque "Export Player"), com
@@ -65,10 +65,15 @@ animações usam keyframes lineares próximos uns dos outros.
   abaixar o tronco, dê posição a todas as partes para o corpo não se separar.
 - **Não ponha keyframe de rotação na cabeça**: sem ele, ela segue a câmera. Eixo sem keyframe fica
   com o valor vanilla.
-- Os `*_bend` não aparecem no jogo (a PAL pura não dobra os membros): não os use. Sem joelhos, o
-  agachamento é feito abaixando o quadril e abrindo as pernas para a frente e para trás.
-- Alturas atuais do topo da cabeça (em pé = 32 px): idle ~20, slide ~22, strafe ~23, dash 24–26,
-  peek 26.
+- Os `*_bend` não aparecem no jogo (a PAL pura não dobra os membros): não os use.
+- **Agachamento sem joelhos** (parado e andando): pernas retas e quase verticais, um pouco à frente;
+  tronco, cabeça e braços descem e vão para trás delas, com o tronco ~20° inclinado para a frente. O
+  topo das pernas passa a ser lido como os joelhos. Não abra as pernas em espacate (reprovado).
+- **Andar agachado**: passos curtos e alternados, o pé que avança sai do chão, o quadril sobe um
+  pouco no apoio. O ciclo tem 12 ticks, acertado para os 0,09 bloco/tick do jogo (sem patinar).
+  São seis passos: frente, trás e quatro diagonais/laterais (`cover_walk*`, `cover_strafe*`).
+- Alturas atuais do topo da cabeça (em pé = 32 px): parado e andando ~22, slide ~22, dash 24–26,
+  peek 26. A hitbox em cobertura tem 16 px, então a cabeça aparece acima de um muro de 1 bloco.
 - O template não passa a rotação do torso para a cabeça e os braços (ver "Link Parts" no plugin).
 - O projeto base é criado em **Arquivo > Novo > PAL Bend Player Animation** (não a variante
   DragonCore). Ao salvar, o seletor pode acrescentar `.geo` ao nome; confira o arquivo gravado.

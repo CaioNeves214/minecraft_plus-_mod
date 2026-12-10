@@ -32,12 +32,15 @@ final class CoverAnimations {
     private static final int FADE_OUT_TICKS = 6;
     /** A slide lasts only a few ticks, so its pose has to arrive faster than the others. */
     private static final int SLIDE_FADE_IN_TICKS = 2;
-    /** Blocks per tick along the body's left-right axis above which a player counts as strafing. */
-    private static final double STRAFE_SPEED = 0.02;
+    /** Horizontal blocks per tick above which a player in cover counts as moving. */
+    private static final double MOVE_SPEED = 0.02;
+    /** A step is straight (no sideways lean) while the sideways speed is below this share of the forward one. */
+    private static final double STRAIGHT_RATIO = 0.35;
 
-    /** Ticks a standing/strafing pose must hold before it replaces the current one (arrival drift, jitter). */
+    /** Ticks a standing/walking pose must hold before it replaces the current one (arrival drift, jitter). */
     private static final int SETTLE_TICKS = 3;
-    private static final Set<String> SETTLING = Set.of("cover_idle", "cover_strafe_left", "cover_strafe_right");
+    private static final Set<String> SETTLING = Set.of("cover_idle", "cover_walk", "cover_walk_back",
+            "cover_strafe_left", "cover_strafe_right", "cover_strafe_back_left", "cover_strafe_back_right");
 
     private record Pending(String name, int ticks) {}
 
@@ -94,21 +97,29 @@ final class CoverAnimations {
             case SLIDING_TO_COVER -> "cover_enter_slide";
             case COVER_DASH -> "cover_dash";
             case PEEKING -> "cover_peek";
-            case IN_COVER -> {
-                double side = lateralSpeed(player);
-                yield side > STRAFE_SPEED ? "cover_strafe_right"
-                        : side < -STRAFE_SPEED ? "cover_strafe_left"
-                        : "cover_idle";
-            }
+            case IN_COVER -> gait(player);
         };
     }
 
-    /** Speed along the body's right-hand side, in blocks per tick (negative = to the left). */
-    private static double lateralSpeed(AbstractClientPlayer player) {
+    /**
+     * Idle or one of the six steps, from the movement relative to the body: vanilla turns the body toward the
+     * view only within limits, so walking along a wall is usually forward or backward with some side to it.
+     */
+    private static String gait(AbstractClientPlayer player) {
         double yaw = Math.toRadians(player.yBodyRot);
         double dx = player.getX() - player.xo;
         double dz = player.getZ() - player.zo;
-        return -dx * Math.cos(yaw) - dz * Math.sin(yaw);
+        double forward = -dx * Math.sin(yaw) + dz * Math.cos(yaw);
+        double right = -dx * Math.cos(yaw) - dz * Math.sin(yaw);
+        if (forward * forward + right * right < MOVE_SPEED * MOVE_SPEED) {
+            return "cover_idle";
+        }
+        if (Math.abs(right) < Math.abs(forward) * STRAIGHT_RATIO) {
+            return forward < 0 ? "cover_walk_back" : "cover_walk";
+        }
+        // A pure sidestep has forward speed around zero: only a clear retreat counts as backward.
+        String step = forward < -0.01 ? "cover_strafe_back" : "cover_strafe";
+        return step + (right > 0 ? "_right" : "_left");
     }
 
     @SuppressWarnings("unchecked")
