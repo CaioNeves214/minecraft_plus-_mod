@@ -32,18 +32,18 @@
         },
         "right_leg": {
           "rotation": {
-            "0": {"vector": [12, 0, 4]}
+            "0": {"vector": [18, 0, 4]}
           },
           "position": {
-            "0": {"vector": [-0.15, 0.13, -3]}
+            "0": {"vector": [-0.15, 0, -5]}
           }
         },
         "left_leg": {
           "rotation": {
-            "0": {"vector": [9, 0, -4]}
+            "0": {"vector": [15, 0, -4]}
           },
           "position": {
-            "0": {"vector": [0.15, 0.14, -3]}
+            "0": {"vector": [0.15, 0.08, -5]}
           }
         },
         "right_arm": {

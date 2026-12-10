@@ -69,6 +69,8 @@ animações usam keyframes lineares próximos uns dos outros.
 - **Agachamento sem joelhos** (parado e andando): pernas retas e quase verticais, um pouco à frente;
   tronco, cabeça e braços descem e vão para trás delas, com o tronco ~20° inclinado para a frente. O
   topo das pernas passa a ser lido como os joelhos. Não abra as pernas em espacate (reprovado).
+  Medidas aprovadas para teste: topo das pernas 5 px à frente do centro, inclinação de 18°. Mais
+  para trás os joelhos colam no peito; mais para a frente abre uma fresta no quadril.
 - **Andar agachado**: passos curtos e alternados, o pé que avança sai do chão, o quadril sobe um
   pouco no apoio. O ciclo tem 12 ticks, acertado para os 0,09 bloco/tick do jogo (sem patinar).
   São seis passos: frente, trás e quatro diagonais/laterais (`cover_walk*`, `cover_strafe*`).
