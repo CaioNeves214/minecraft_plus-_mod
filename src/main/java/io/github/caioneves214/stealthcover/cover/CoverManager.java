@@ -64,8 +64,21 @@ public final class CoverManager {
             player.displayClientMessage(Component.translatable("message.stealthcover.no_cover"), true);
             return;
         }
-        setState(player, CoverState.SLIDING_TO_COVER, spot.normal(), spot.low(), spot.track(),
-                List.of(spot.stand()), false);
+        CoverState entry = entryState(player, spot);
+        StealthCover.LOGGER.debug("Cover entry for {}: {} (sprinting={}, distance={})", player.getScoreboardName(),
+                entry, player.isSprinting(), CoverMovementHandler.horizontalDistance(player.position(), spot.stand()));
+        List<Vec3> path = entry == CoverState.IN_COVER ? List.of() : List.of(spot.stand());
+        setState(player, entry, spot.normal(), spot.low(), spot.track(), path, false);
+    }
+
+    /** Only a sprint slides. Within the drift tolerated in cover there is nothing to travel. */
+    private static CoverState entryState(ServerPlayer player, CoverScanner.Spot spot) {
+        if (player.isSprinting()) {
+            return CoverState.SLIDING_TO_COVER;
+        }
+        return CoverMovementHandler.horizontalDistance(player.position(), spot.stand()) <= MAX_DRIFT
+                ? CoverState.IN_COVER
+                : CoverState.COVER_DASH;
     }
 
     private static void dash(ServerPlayer player, PlayerCoverData data) {

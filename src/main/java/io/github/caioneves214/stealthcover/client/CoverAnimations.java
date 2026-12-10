@@ -30,8 +30,11 @@ final class CoverAnimations {
     private static final int PRIORITY = 42;
     private static final int FADE_IN_TICKS = 4;
     private static final int FADE_OUT_TICKS = 6;
-    /** A slide lasts only a few ticks, so its pose has to arrive faster than the others. */
-    private static final int SLIDE_FADE_IN_TICKS = 2;
+    /** A slide or the run into cover can last only a few ticks, so the pose has to arrive faster. */
+    private static final int ENTRY_FADE_IN_TICKS = 2;
+    /** Rising to peek and lowering again is a careful move, slower than the other switches. */
+    private static final int PEEK_FADE_TICKS = 6;
+    private static final String PEEK = "cover_peek";
     /** Horizontal blocks per tick above which a player in cover counts as moving. */
     private static final double MOVE_SPEED = 0.02;
     /** A step is straight (no sideways lean) while the sideways speed is below this share of the forward one. */
@@ -78,7 +81,9 @@ final class CoverAnimations {
                 PENDING.remove(uuid);
                 continue;
             }
-            if (SETTLING.contains(wanted)) {
+            // Entering cover and ending a peek have no arrival drift to wait out.
+            String current = CURRENT.getOrDefault(uuid, "");
+            if (SETTLING.contains(wanted) && !current.isEmpty() && !current.equals(PEEK)) {
                 Pending pending = PENDING.get(uuid);
                 int ticks = pending != null && pending.name().equals(wanted) ? pending.ticks() + 1 : 1;
                 if (ticks < SETTLE_TICKS) {
@@ -96,7 +101,7 @@ final class CoverAnimations {
             case NONE -> "";
             case SLIDING_TO_COVER -> "cover_enter_slide";
             case COVER_DASH -> "cover_dash";
-            case PEEKING -> "cover_peek";
+            case PEEKING -> PEEK;
             case IN_COVER -> gait(player);
         };
     }
@@ -141,12 +146,19 @@ final class CoverAnimations {
             // One controller per switch, so the outgoing animation keeps playing while the fade blends it out.
             var controller = new PlayerAnimationController(player, (self, data, setter) -> PlayState.STOP);
             controller.triggerAnimation(id(name));
-            int fadeIn = name.equals("cover_enter_slide") ? SLIDE_FADE_IN_TICKS : FADE_IN_TICKS;
-            layer.replaceAnimationWithFade(
-                    AbstractFadeModifier.standardFadeIn(fadeIn, EasingType.EASE_OUT_CUBIC), controller);
+            layer.replaceAnimationWithFade(fade(CURRENT.getOrDefault(player.getUUID(), ""), name), controller);
         }
         StealthCover.LOGGER.debug("Cover animation for {}: {}", player.getScoreboardName(), name.isEmpty() ? "(none)" : name);
         CURRENT.put(player.getUUID(), name);
+    }
+
+    private static AbstractFadeModifier fade(String from, String to) {
+        if (from.equals(PEEK) || to.equals(PEEK)) {
+            return AbstractFadeModifier.standardFadeIn(PEEK_FADE_TICKS, EasingType.EASE_IN_OUT_SINE);
+        }
+        boolean entering = to.equals("cover_enter_slide") || (to.equals("cover_dash") && from.isEmpty());
+        return AbstractFadeModifier.standardFadeIn(entering ? ENTRY_FADE_IN_TICKS : FADE_IN_TICKS,
+                EasingType.EASE_OUT_CUBIC);
     }
 
     private static ResourceLocation id(String path) {

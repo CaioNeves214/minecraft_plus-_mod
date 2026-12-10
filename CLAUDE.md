@@ -27,9 +27,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Tests:** `gametest/VisionGameTests`.
 
 **Etapa 4 (animations + camera), animations done:**
-- **Layer:** `client/CoverAnimations` registers one `ModifierLayer` per player (priority 42) and, every client tick, picks the animation from the synced cover state (slide / peek / dash / in cover: idle or one of six steps, forward, back and four sideways ones, from the movement relative to the body), with a fade-in of 4 ticks and a fade-out of 6. Idle and step changes wait 3 ticks, which hides arrival drift. The client only reads the state, never changes it.
+- **Layer:** `client/CoverAnimations` registers one `ModifierLayer` per player (priority 42) and, every client tick, picks the animation from the synced cover state (slide / peek / dash / in cover: idle or one of six steps, forward, back and four sideways ones, from the movement relative to the body), with a fade-in of 4 ticks and a fade-out of 6 (2 for the slide or run into cover, 6 to rise into the peek and back). Idle and step changes wait 3 ticks, which hides arrival drift. The client only reads the state, never changes it.
 - **Files:** `assets/stealthcover/player_animations/cover_*.json`, in PAL's own JSON format, exported from `docs/animacoes/stealthcover_player.bbmodel` (the source) and split with `docs/animacoes/dividir_export.py`. Parts are independent, so every part carries a position; the head has no rotation keys and follows the camera.
-- **Library:** Player Animation Library (PAL, ZigyTheBird) 1.1.6, which replaced KosmX PlayerAnimator. Each switch builds a new `PlayerAnimationController` inside the player's `ModifierLayer`, so fades work as before; the slide fades in over 2 ticks because it only lasts a few.
+- **Library:** Player Animation Library (PAL, ZigyTheBird) 1.1.6, which replaced KosmX PlayerAnimator. Each switch builds a new `PlayerAnimationController` inside the player's `ModifierLayer`, so fades work as before;
 - **Debug:** the log line `Cover animation for <player>: <name>` (debug level) shows each switch. Reload the JSONs in game with `./gradlew processResources` then F3+T.
 - **Still open:** over-the-shoulder camera (the lateral offset needs a Mixin on `Camera`, no NeoForge event moves it) and the visual lean of a corner peek, which should match `CoverTrack#leanAlong`. The suspicion HUD was tried and removed at the user's request.
 
@@ -57,7 +57,7 @@ Environment: **NixOS** (nixpkgs 25.05: X11 libs are `xorg.libX11` etc.).
 
 A Minecraft 1.21.1 Java mod with tactical stealth and a fluid cover system:
 
-- **Player state machine** `CoverState`: `NONE → SLIDING_TO_COVER → IN_COVER ⇄ PEEKING`, plus `COVER_DASH` (a crouched run to another cover ≤7 blocks away). The hitbox height is ~1.0f in `IN_COVER`/`COVER_DASH`, ~1.5f in `PEEKING` and 1.8f in `NONE`.
+- **Player state machine** `CoverState`: `NONE → SLIDING_TO_COVER → IN_COVER ⇄ PEEKING`, plus `COVER_DASH` (a crouched run to another cover ≤7 blocks away, also used to walk into the first one). Entry (V) depends on the server's sprint flag: sprinting → `SLIDING_TO_COVER`; otherwise `COVER_DASH`, or straight to `IN_COVER` when already at the wall. The hitbox height is ~1.0f in `IN_COVER`/`COVER_DASH`, ~1.5f in `PEEKING` and 1.8f in `NONE`.
 - **Mob perception** replaces vanilla line of sight with `detectionLevel` (0→1). It is filled by: 0 visible points → decay of −0.02f/tick; 1 point → slow, scaled by light (0.3 dark to 1.0 full); 2–3 points → fast. `setTarget` is called only at 1.0.
 - **Animations** are made in Blockbench (via the Blockbench MCP) and played with Player Animation Library (PAL) `ModifierLayer`s. The torso bone is named `torso` (`body` moves the whole player). The JSONs go in `src/main/resources/assets/<modid>/player_animations/`.
 

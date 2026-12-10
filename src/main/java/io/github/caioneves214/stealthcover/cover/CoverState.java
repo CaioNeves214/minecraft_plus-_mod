@@ -23,7 +23,7 @@ public enum CoverState {
     IN_COVER(EntityDimensions.scalable(0.6F, 1.0F).withEyeHeight(0.85F)),
     /** Partially raised (top) or leaning out (corner) to look. */
     PEEKING(EntityDimensions.scalable(0.6F, 1.5F).withEyeHeight(1.27F)),
-    /** Low run from the current cover to a target cover. */
+    /** Low run to a target cover: from the current one (dash), or on foot into the first one. */
     COVER_DASH(EntityDimensions.scalable(0.6F, 1.0F).withEyeHeight(0.85F));
 
     private static final IntFunction<CoverState> BY_ID =
@@ -55,7 +55,8 @@ public enum CoverState {
 
     private Set<CoverState> allowedNext() {
         return switch (this) {
-            case NONE -> EnumSet.of(SLIDING_TO_COVER);
+            // Sprinting slides in, otherwise a low run; a player already at the wall just crouches.
+            case NONE -> EnumSet.of(SLIDING_TO_COVER, COVER_DASH, IN_COVER);
             case SLIDING_TO_COVER -> EnumSet.of(IN_COVER);
             case IN_COVER -> EnumSet.of(PEEKING, COVER_DASH);
             case PEEKING -> EnumSet.of(IN_COVER);

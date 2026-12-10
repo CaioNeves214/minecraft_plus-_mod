@@ -72,8 +72,12 @@ animações usam keyframes lineares próximos uns dos outros.
 - **Andar agachado**: passos curtos e alternados, o pé que avança sai do chão, o quadril sobe um
   pouco no apoio. O ciclo tem 12 ticks, acertado para os 0,09 bloco/tick do jogo (sem patinar).
   São seis passos: frente, trás e quatro diagonais/laterais (`cover_walk*`, `cover_strafe*`).
+- **Espiar** (`cover_peek`): mesmas pernas do parado; o tronco sobe e endireita (~11° em vez de 20°),
+  avança um pouco para o muro e a cabeça se estica para a frente, até os olhos passarem de um muro de
+  1 bloco. A subida e a descida são o fade de 6 ticks entre as duas poses.
+- **Entrar em cobertura:** correndo toca `cover_enter_slide`; sem correr, `cover_dash` (a do G).
 - Alturas atuais do topo da cabeça (em pé = 32 px): parado e andando ~22, slide ~22, dash 24–26,
-  peek 26. A hitbox em cobertura tem 16 px, então a cabeça aparece acima de um muro de 1 bloco.
+  peek ~26. A hitbox em cobertura tem 16 px, então a cabeça aparece acima de um muro de 1 bloco.
 - O template não passa a rotação do torso para a cabeça e os braços (ver "Link Parts" no plugin).
 - O projeto base é criado em **Arquivo > Novo > PAL Bend Player Animation** (não a variante
   DragonCore). Ao salvar, o seletor pode acrescentar `.geo` ao nome; confira o arquivo gravado.
