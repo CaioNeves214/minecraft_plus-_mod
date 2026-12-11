@@ -16,6 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Geometry:** `cover/CoverScanner` reads real collision shapes (wall ≥0.9 high; low cover if under the 1.27 peek eye). It runs only on entry, dash and column change, and returns a `cover/CoverTrack` (line + edge-lock bounds) that is cached and synced.
 - **Movement:** the client simulates it (`client/CoverClientMovement`, math in `cover/CoverMovementHandler`); the server decides every transition and corrects drift in `CoverManager#tick`.
 - **Keys:** V cover, R peek (hold), G dash (only from a corner; follows the horizontal aim), B over-the-shoulder camera (see Etapa 4).
+- **Leaving cover:** besides V, walking away from the wall leaves it (S facing the wall, W with the back to it; the input must point within ~26 degrees of straight away, so diagonals such as S+A don't leave). `client/CoverClientMovement` detects it on the rising edge of the press (a key already held on entry doesn't count) and sends the C2S intent `LEAVE_COVER`, which the server honours only in `IN_COVER` and which never enters cover, unlike `TOGGLE_COVER`.
 - **Tests:** `gametest/CoverScannerGameTests`, template `data/stealthcover/structure/empty.nbt`.
 
 **Etapa 3 (mob stealth perception) done:**

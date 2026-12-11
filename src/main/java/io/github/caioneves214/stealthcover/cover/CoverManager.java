@@ -52,6 +52,11 @@ public final class CoverManager {
                 }
             }
             case DASH -> dash(player, data);
+            case LEAVE_COVER -> {
+                if (data.state() == CoverState.IN_COVER) {
+                    exitCover(player);
+                }
+            }
         }
     }
 

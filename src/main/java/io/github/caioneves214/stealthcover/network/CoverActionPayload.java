@@ -22,7 +22,9 @@ public record CoverActionPayload(Action action) implements CustomPacketPayload {
         PEEK_START,
         PEEK_END,
         /** Cover-to-cover dash towards the cover the player is aiming at. */
-        DASH;
+        DASH,
+        /** Walk away from the wall: leave cover. Unlike the toggle it never enters one, so a late or repeated send is harmless. */
+        LEAVE_COVER;
 
         private static final IntFunction<Action> BY_ID =
                 ByIdMap.continuous(Action::ordinal, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
