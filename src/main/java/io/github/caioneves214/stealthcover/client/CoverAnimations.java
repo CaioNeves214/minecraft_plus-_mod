@@ -22,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ProjectileWeaponItem;
@@ -48,8 +49,19 @@ final class CoverAnimations {
      */
     private static final String AIM_PREFIX = "cover_aim_";
     private static final String LEFT_HANDED = "_lh";
+    /** Ticks a bow takes to reach full draw. */
+    private static final float DRAW_TICKS = 20;
+    /**
+     * How far the string arm travels in the raised aim pose: none, so the approved aim poses stay as they were. The
+     * string arm eases back to them as the body rises into the peek.
+     */
+    private static final Vec3f DRAW_DELTA_AIM = new Vec3f(0, 0, 0);
+    /** The same, from the crouched cover pose, where the weapon points down and only the string arm moves. */
+    private static final Vec3f DRAW_DELTA_COVER = new Vec3f(-10, 50, 0);
     /** Ticks for the arms to take on (or give back) the head's pitch when the aim starts or ends. */
     private static final float AIM_PITCH_TICKS = 6;
+    /** Ticks the drawn string arm takes to return after the arrow is loosed. */
+    private static final float RELEASE_TICKS = 3;
     /** Horizontal blocks per tick above which a player in cover counts as moving. */
     private static final double MOVE_SPEED = 0.02;
     /** A step is straight (no sideways lean) while the sideways speed is below this share of the forward one. */
@@ -72,6 +84,10 @@ final class CoverAnimations {
     private static final Set<String> MISSING = new HashSet<>();
     /** 0..1 per player: how much of the head's pitch the raised arms follow (eased per tick). */
     private static final Map<UUID, Float> AIM_WEIGHT = new HashMap<>();
+    /** 0..1 per player: how far the weapon is drawn (follows the use time, and falls fast on release). */
+    private static final Map<UUID, Float> DRAW = new HashMap<>();
+    /** Players whose weapon is in the left hand, kept while the string is drawn and released. */
+    private static final Set<UUID> LEFT_WEAPON = new HashSet<>();
 
     private CoverAnimations() {}
 
@@ -81,20 +97,35 @@ final class CoverAnimations {
     }
 
     /**
-     * Raised arms (the aim pose) follow where the head looks, like vanilla's bow pose: the animation holds them
-     * level, and this adds the player's pitch to their X rotation, so the bow points where the arrow will go.
+     * Raised arms (the aim poses) follow where the head looks, like vanilla's bow pose: the animation holds
+     * them level, and this adds the player's pitch to their X rotation, so the bow points where the arrow will go.
+     * The string arm also travels back as the weapon is drawn.
      */
     private static AdjustmentModifier aimPitch(Player player) {
         return new AdjustmentModifier(bone -> {
-            if (!bone.equals("right_arm") && !bone.equals("left_arm")) {
+            boolean right = bone.equals("right_arm");
+            if (!right && !bone.equals("left_arm")) {
                 return Optional.empty();
             }
-            float weight = AIM_WEIGHT.getOrDefault(player.getUUID(), 0F);
-            if (weight <= 0) {
+            UUID uuid = player.getUUID();
+            float weight = AIM_WEIGHT.getOrDefault(uuid, 0F);
+            float draw = DRAW.getOrDefault(uuid, 0F);
+            if (weight <= 0 && draw <= 0) {
                 return Optional.empty();
             }
-            float pitch = (float) Math.toRadians(player.getXRot()) * weight;
-            return Optional.of(new AdjustmentModifier.PartModifier(new Vec3f(pitch, 0, 0), Vec3f.ZERO));
+            float x = (float) Math.toRadians(player.getXRot()) * weight;
+            float y = 0;
+            float z = 0;
+            boolean leftHanded = LEFT_WEAPON.contains(uuid);
+            // The string arm is the one that doesn't hold the weapon: the left for a right-hand bow.
+            if (draw > 0 && right == leftHanded) {
+                float mirror = leftHanded ? -1 : 1;
+                // Eased between the two poses while the body rises into the peek, so the arm keeps its hold.
+                x += (float) Math.toRadians(Mth.lerp(weight, DRAW_DELTA_COVER.x(), DRAW_DELTA_AIM.x())) * draw;
+                y += (float) Math.toRadians(Mth.lerp(weight, DRAW_DELTA_COVER.y(), DRAW_DELTA_AIM.y())) * draw * mirror;
+                z += (float) Math.toRadians(Mth.lerp(weight, DRAW_DELTA_COVER.z(), DRAW_DELTA_AIM.z())) * draw * mirror;
+            }
+            return Optional.of(new AdjustmentModifier.PartModifier(new Vec3f(x, y, z), Vec3f.ZERO));
         });
     }
 
@@ -103,6 +134,8 @@ final class CoverAnimations {
         PENDING.clear();
         MISSING.clear();
         AIM_WEIGHT.clear();
+        DRAW.clear();
+        LEFT_WEAPON.clear();
     }
 
     static void onClientTick(ClientTickEvent.Post event) {
@@ -111,10 +144,12 @@ final class CoverAnimations {
             CURRENT.clear();
             PENDING.clear();
             AIM_WEIGHT.clear();
+            DRAW.clear();
             return;
         }
         CURRENT.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
         AIM_WEIGHT.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
+        DRAW.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
         PENDING.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
         for (AbstractClientPlayer player : mc.level.players()) {
             UUID uuid = player.getUUID();
@@ -123,6 +158,19 @@ final class CoverAnimations {
             boolean aiming = isAim(wanted);
             if (aiming ? weight < 1 : weight > 0) {
                 AIM_WEIGHT.put(uuid, Mth.clamp(weight + (aiming ? 1 : -1) / AIM_PITCH_TICKS, 0F, 1F));
+            }
+            float draw = DRAW.getOrDefault(uuid, 0F);
+            if (isDrawing(player)) {
+                HumanoidArm arm = player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                        ? player.getMainArm() : player.getMainArm().getOpposite();
+                if (arm == HumanoidArm.LEFT) {
+                    LEFT_WEAPON.add(uuid);
+                } else {
+                    LEFT_WEAPON.remove(uuid);
+                }
+                DRAW.put(uuid, Mth.clamp(player.getTicksUsingItem() / DRAW_TICKS, 0F, 1F));
+            } else if (draw > 0) {
+                DRAW.put(uuid, Math.max(0F, draw - 1F / RELEASE_TICKS)); // the string snaps back
             }
             if (wanted.equals(CURRENT.getOrDefault(uuid, ""))) {
                 PENDING.remove(uuid);
@@ -169,6 +217,11 @@ final class CoverAnimations {
     /** Steps change within a family only (cover, aim): going to or from the peek and the aim pose is immediate. */
     private static int family(String name) {
         return name.equals(PEEK) ? 1 : isAim(name) ? 2 : 0;
+    }
+
+    /** A bow or crossbow is being drawn (the use key held with a ranged weapon). */
+    private static boolean isDrawing(AbstractClientPlayer player) {
+        return player.isUsingItem() && player.getUseItem().getItem() instanceof ProjectileWeaponItem;
     }
 
     private static boolean isAim(String name) {
