@@ -32,3 +32,7 @@ Tactical stealth and fluid cover: mobs perceive the player through a vision cone
     ordering="NONE"
     # Animations are client-only; a dedicated server doesn't need PlayerAnimationLib.
     side="CLIENT"
+
+# Client-only camera mixin (declared in the "client" list of the config).
+[[mixins]]
+config="stealthcover.mixins.json"

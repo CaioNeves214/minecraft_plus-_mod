@@ -21,9 +21,12 @@ public final class StealthCoverClient {
         NeoForge.EVENT_BUS.addListener(CoverKeyMappings::onClientTick);
         NeoForge.EVENT_BUS.addListener(CoverClientMovement::onMovementInput);
         NeoForge.EVENT_BUS.addListener(CoverAnimations::onClientTick);
+        NeoForge.EVENT_BUS.addListener(ShoulderCamera::onClientTick);
+        NeoForge.EVENT_BUS.addListener(ShoulderCamera::onDistance);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             ClientPayloadHandler.clear();
             CoverAnimations.clear();
+            ShoulderCamera.reset();
         });
         StealthCover.LOGGER.info("Stealth & Cover client loading");
     }

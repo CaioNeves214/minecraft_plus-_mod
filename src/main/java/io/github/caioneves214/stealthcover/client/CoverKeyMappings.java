@@ -10,11 +10,15 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-/** Cover keys. Each press only sends an intent; the server decides what happens. */
+/**
+ * Cover keys. Each press only sends an intent; the server decides what happens. The camera key is
+ * the exception: it is purely local.
+ */
 final class CoverKeyMappings {
     private static final KeyMapping COVER = key("cover", GLFW.GLFW_KEY_V);
     private static final KeyMapping PEEK = key("peek", GLFW.GLFW_KEY_R);
     private static final KeyMapping DASH = key("dash", GLFW.GLFW_KEY_G);
+    private static final KeyMapping CAMERA = key("shoulder_camera", GLFW.GLFW_KEY_B);
 
     private static boolean peeking;
 
@@ -29,6 +33,7 @@ final class CoverKeyMappings {
         event.register(COVER);
         event.register(PEEK);
         event.register(DASH);
+        event.register(CAMERA);
     }
 
     static void onClientTick(ClientTickEvent.Post event) {
@@ -41,6 +46,9 @@ final class CoverKeyMappings {
         }
         while (DASH.consumeClick()) {
             send(CoverActionPayload.Action.DASH);
+        }
+        while (CAMERA.consumeClick()) {
+            ShoulderCamera.toggle();
         }
         if (PEEK.isDown() != peeking) {
             peeking = !peeking;

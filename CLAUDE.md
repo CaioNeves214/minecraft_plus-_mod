@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Etapa 2 (cover mechanics) done:**
 - **Geometry:** `cover/CoverScanner` reads real collision shapes (wall ≥0.9 high; low cover if under the 1.27 peek eye). It runs only on entry, dash and column change, and returns a `cover/CoverTrack` (line + edge-lock bounds) that is cached and synced.
 - **Movement:** the client simulates it (`client/CoverClientMovement`, math in `cover/CoverMovementHandler`); the server decides every transition and corrects drift in `CoverManager#tick`.
-- **Keys:** V cover, R peek (hold), G dash (only from a corner; follows the horizontal aim).
+- **Keys:** V cover, R peek (hold), G dash (only from a corner; follows the horizontal aim), B over-the-shoulder camera (see Etapa 4).
 - **Tests:** `gametest/CoverScannerGameTests`, template `data/stealthcover/structure/empty.nbt`.
 
 **Etapa 3 (mob stealth perception) done:**
@@ -26,14 +26,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Debug:** `/stealthcover suspicion` toggles a live action bar readout.
 - **Tests:** `gametest/VisionGameTests`.
 
-**Etapa 4 (animations + camera), animations done:**
+**Etapa 4 (animations + camera), animations and camera done:**
 - **Layer:** `client/CoverAnimations` registers one `ModifierLayer` per player (priority 42) and, every client tick, picks the animation from the synced cover state (slide / peek / dash / in cover: idle or one of six steps, forward, back and four sideways ones, from the movement relative to the body), with a fade-in of 4 ticks and a fade-out of 6 (2 for the slide or run into cover, 6 to rise into the peek and back). Idle and step changes wait 3 ticks, which hides arrival drift. The client only reads the state, never changes it.
 - **Files:** `assets/stealthcover/player_animations/cover_*.json`, in PAL's own JSON format, exported from `docs/animacoes/stealthcover_player.bbmodel` (the source) and split with `docs/animacoes/dividir_export.py`. Parts are independent, so every part carries a position; the head has no rotation keys and follows the camera.
 - **Library:** Player Animation Library (PAL, ZigyTheBird) 1.1.6, which replaced KosmX PlayerAnimator. Each switch builds a new `PlayerAnimationController` inside the player's `ModifierLayer`, so fades work as before;
 - **Debug:** the log line `Cover animation for <player>: <name>` (debug level) shows each switch. Reload the JSONs in game with `./gradlew processResources` then F3+T.
-- **Still open:** over-the-shoulder camera (the lateral offset needs a Mixin on `Camera`, no NeoForge event moves it) and the visual lean of a corner peek, which should match `CoverTrack#leanAlong`. The suspicion HUD was tried and removed at the user's request.
+- **Camera:** `client/ShoulderCamera`, a toggle on B (`key.stealthcover.shoulder_camera`). On: third-person back view, 3.0 blocks behind (2.6 in cover) and shifted 0.75 (0.9) to one shoulder; off: the vanilla camera, restored to the type it had before. F5 while on ends the mode. In cover the shoulder is the one away from the wall (picked from the wall normal against the view yaw, eased per tick). The distance uses NeoForge's `CalculateDetachedCameraDistanceEvent`; the sideways shift has no event, so `mixin/CameraMixin` (client-only, `stealthcover.mixins.json`, declared in `neoforge.mods.toml`) injects at the tail of `Camera#setup` and calls `ShoulderCamera#shifted`, which probes for blocks with eight rays like vanilla. Purely visual; not saved between sessions.
+- **Known limit:** with the back to the wall there is no room behind the player, so the camera is pushed against the head, as in vanilla F5.
+- **Still open:** the visual lean of a corner peek, which should match `CoverTrack#leanAlong` (the camera does not follow it yet). The suspicion HUD was tried and removed at the user's request.
 
-Next: the Etapa 4 camera. Two design documents (in Portuguese) are the source of truth:
+Next: the corner-peek lean (rest of Etapa 4), then Etapa 5. Two design documents (in Portuguese) are the source of truth:
 
 - [stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md): MVP scope, dependencies, mappings, Blockbench MCP options, NixOS environment, staged pipeline (Etapas 0–5).
 - [regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md): the rules in the **Mandatory rules** section below come from this file.
