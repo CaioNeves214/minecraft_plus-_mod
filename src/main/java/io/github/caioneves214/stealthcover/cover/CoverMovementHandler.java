@@ -15,6 +15,8 @@ public final class CoverMovementHandler {
     private static final double STRAFE_SPEED = 0.09;
     private static final double SNAP_SPEED = 0.15;
     private static final double DEAD_ZONE = 0.2;
+    /** Share of the walking speed kept while aiming (peeking), so the aim stays steady. */
+    public static final double AIM_SPEED_SCALE = 0.5;
 
     private CoverMovementHandler() {}
 
@@ -27,6 +29,11 @@ public final class CoverMovementHandler {
      * @param yaw     view yaw in degrees
      */
     public static Vec3 strafe(CoverTrack track, Vec3 pos, float left, float forward, float yaw) {
+        return strafe(track, pos, left, forward, yaw, 1.0);
+    }
+
+    /** As {@link #strafe(CoverTrack, Vec3, float, float, float)}, with the walking speed scaled by {@code speedScale}. */
+    public static Vec3 strafe(CoverTrack track, Vec3 pos, float left, float forward, float yaw, double speedScale) {
         double length = Math.hypot(left, forward);
         double amount = 0;
         if (length > 1.0E-4) {
@@ -38,7 +45,7 @@ public final class CoverMovementHandler {
         double along = track.along(pos);
         double target = Math.abs(amount) < DEAD_ZONE
                 ? track.clamp(along)
-                : track.clamp(along + amount * STRAFE_SPEED);
+                : track.clamp(along + amount * STRAFE_SPEED * speedScale);
         return track.vec(
                 Mth.clamp(target - along, -SNAP_SPEED, SNAP_SPEED),
                 0,

@@ -50,8 +50,9 @@ final class CoverClientMovement {
             case COVER_DASH -> CoverMovementHandler.follow(data, pos, CoverMovementHandler.DASH_SPEED);
             case IN_COVER -> CoverMovementHandler.strafe(track, pos,
                     input.leftImpulse, input.forwardImpulse, player.getYRot());
-            // Peeking holds position.
-            case PEEKING -> CoverMovementHandler.strafe(track, pos, 0, 0, player.getYRot());
+            // Peeking (aiming) still walks along the wall, slower.
+            case PEEKING -> CoverMovementHandler.strafe(track, pos,
+                    input.leftImpulse, input.forwardImpulse, player.getYRot(), CoverMovementHandler.AIM_SPEED_SCALE);
             case NONE -> Vec3.ZERO;
         };
         player.setDeltaMovement(velocity.x, player.getDeltaMovement().y, velocity.z);

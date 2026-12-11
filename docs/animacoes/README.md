@@ -77,7 +77,7 @@ animações usam keyframes lineares próximos uns dos outros.
 - **Espiar** (`cover_peek`): mesmas pernas do parado; o tronco sobe e endireita (~11° em vez de 20°),
   avança um pouco para o muro e a cabeça se estica para a frente, até os olhos passarem de um muro de
   1 bloco. A subida e a descida são o fade de 6 ticks entre as duas poses.
-- **Mira por cima do muro** (`cover_peek_aim`, `cover_peek_aim_left`): o peek aprovado com os braços estendidos à frente (arco no braço direito; a versão `_left` espelha). São geradas por `gerar_mira.py` a partir de `cover_peek.json`, ainda **não estão no `.bbmodel`** (importar com "PAL: Import Player Animation" quando for editar). A inclinação da cabeça é somada aos braços pelo código, não pelo JSON.
+- **Mira por cima do muro** (`cover_aim_idle` e os seis passos `cover_aim_walk`, `_walk_back`, `_strafe_left`, `_strafe_right`, `_strafe_back_left`, `_strafe_back_right`; `_lh` = arco na mão esquerda): o peek aprovado com o corpo **inteiro** 3 px mais alto (só subir os braços descolava o ombro do tronco) e os braços estendidos à frente. Andando, usa as pernas dos passos de cobertura na metade da velocidade (o jogador anda mais devagar mirando) com tronco, cabeça e braços firmes. São geradas por `gerar_mira.py` (`--bbmodel` grava também no `.bbmodel`); a inclinação da cabeça é somada aos braços pelo código, não pelo JSON. No viewport do Blockbench o bloco alto à frente dos braços é o item na mão, não o tronco.
 - **Entrar em cobertura:** correndo toca `cover_enter_slide`; sem correr, `cover_dash` (a do G).
 - Alturas atuais do topo da cabeça (em pé = 32 px): parado e andando ~22, slide ~22, dash 24–26,
   peek ~26. A hitbox em cobertura tem 16 px, então a cabeça aparece acima de um muro de 1 bloco.

@@ -42,11 +42,13 @@ public final class CoverManager {
                 }
             }
             case PEEK_START -> {
+                data.setPeekHeld(true);
                 if (data.state() == CoverState.IN_COVER && canPeek(player, data)) {
                     changeState(player, data, CoverState.PEEKING);
                 }
             }
             case PEEK_END -> {
+                data.setPeekHeld(false);
                 if (data.state() == CoverState.PEEKING) {
                     changeState(player, data, CoverState.IN_COVER);
                 }
@@ -227,6 +229,16 @@ public final class CoverManager {
         }
         if (drift > MAX_DRIFT) {
             player.connection.teleport(allowed.x, pos.y, allowed.z, player.getYRot(), player.getXRot());
+            return;
+        }
+        // Walking while peeking: the peek ends where it is no longer possible (a tall wall away from its corner) and
+        // resumes, while the key is still held, where it is possible again.
+        if (data.state() == CoverState.PEEKING && !canPeek(player, data)) {
+            changeState(player, data, CoverState.IN_COVER);
+            return;
+        }
+        if (data.state() == CoverState.IN_COVER && data.peekHeld() && canPeek(player, data)) {
+            changeState(player, data, CoverState.PEEKING);
             return;
         }
         // Read the wall only when the player reaches another column, or now and then (broken blocks).

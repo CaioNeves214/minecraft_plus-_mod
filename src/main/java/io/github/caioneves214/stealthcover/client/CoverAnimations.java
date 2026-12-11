@@ -42,9 +42,12 @@ final class CoverAnimations {
     /** Rising to peek and lowering again is a careful move, slower than the other switches. */
     private static final int PEEK_FADE_TICKS = 6;
     private static final String PEEK = "cover_peek";
-    /** The peek with a bow or crossbow raised over the cover; the `_left` one is for a bow in the left hand. */
-    private static final String AIM = "cover_peek_aim";
-    private static final String AIM_LEFT = "cover_peek_aim_left";
+    /**
+     * The peek with a bow or crossbow raised over the cover: {@code cover_aim_<gait>} (idle or one of the six steps,
+     * walking at half speed), with {@code _lh} when the weapon arm is the left one.
+     */
+    private static final String AIM_PREFIX = "cover_aim_";
+    private static final String LEFT_HANDED = "_lh";
     /** Ticks for the arms to take on (or give back) the head's pitch when the aim starts or ends. */
     private static final float AIM_PITCH_TICKS = 6;
     /** Horizontal blocks per tick above which a player in cover counts as moving. */
@@ -55,7 +58,11 @@ final class CoverAnimations {
     /** Ticks a standing/walking pose must hold before it replaces the current one (arrival drift, jitter). */
     private static final int SETTLE_TICKS = 3;
     private static final Set<String> SETTLING = Set.of("cover_idle", "cover_walk", "cover_walk_back",
-            "cover_strafe_left", "cover_strafe_right", "cover_strafe_back_left", "cover_strafe_back_right");
+            "cover_strafe_left", "cover_strafe_right", "cover_strafe_back_left", "cover_strafe_back_right",
+            "cover_aim_idle", "cover_aim_walk", "cover_aim_walk_back", "cover_aim_strafe_left",
+            "cover_aim_strafe_right", "cover_aim_strafe_back_left", "cover_aim_strafe_back_right",
+            "cover_aim_idle_lh", "cover_aim_walk_lh", "cover_aim_walk_back_lh", "cover_aim_strafe_left_lh",
+            "cover_aim_strafe_right_lh", "cover_aim_strafe_back_left_lh", "cover_aim_strafe_back_right_lh");
 
     private record Pending(String name, int ticks) {}
 
@@ -121,9 +128,9 @@ final class CoverAnimations {
                 PENDING.remove(uuid);
                 continue;
             }
-            // Entering cover and ending a peek have no arrival drift to wait out.
+            // Entering cover and ending a peek have no arrival drift to wait out; a change of step does.
             String current = CURRENT.getOrDefault(uuid, "");
-            if (SETTLING.contains(wanted) && !current.isEmpty() && !isPeek(current)) {
+            if (SETTLING.contains(wanted) && !current.isEmpty() && family(current) == family(wanted)) {
                 Pending pending = PENDING.get(uuid);
                 int ticks = pending != null && pending.name().equals(wanted) ? pending.ticks() + 1 : 1;
                 if (ticks < SETTLE_TICKS) {
@@ -146,7 +153,7 @@ final class CoverAnimations {
         };
     }
 
-    /** The peek, or its aiming version while a bow or crossbow (any ranged weapon) is in hand. */
+    /** The peek, or its aiming version (idle or walking) while a bow or crossbow (any ranged weapon) is in hand. */
     private static String aimAnimation(AbstractClientPlayer player) {
         boolean inMainHand = player.getMainHandItem().getItem() instanceof ProjectileWeaponItem;
         if (!inMainHand && !(player.getOffhandItem().getItem() instanceof ProjectileWeaponItem)) {
@@ -154,11 +161,18 @@ final class CoverAnimations {
         }
         // The weapon's arm reaches out; for a left-handed player (or a bow in the off hand) that is the left one.
         HumanoidArm arm = inMainHand ? player.getMainArm() : player.getMainArm().getOpposite();
-        return arm == HumanoidArm.LEFT ? AIM_LEFT : AIM;
+        // Same steps as in cover, "cover_walk" -> "cover_aim_walk".
+        String gait = gait(player).substring("cover_".length());
+        return AIM_PREFIX + gait + (arm == HumanoidArm.LEFT ? LEFT_HANDED : "");
+    }
+
+    /** Steps change within a family only (cover, aim): going to or from the peek and the aim pose is immediate. */
+    private static int family(String name) {
+        return name.equals(PEEK) ? 1 : isAim(name) ? 2 : 0;
     }
 
     private static boolean isAim(String name) {
-        return name.equals(AIM) || name.equals(AIM_LEFT);
+        return name.startsWith(AIM_PREFIX);
     }
 
     private static boolean isPeek(String name) {
@@ -212,7 +226,7 @@ final class CoverAnimations {
     }
 
     private static AbstractFadeModifier fade(String from, String to) {
-        if (isPeek(from) || isPeek(to)) {
+        if ((isPeek(from) || isPeek(to)) && !(isAim(from) && isAim(to))) {
             return AbstractFadeModifier.standardFadeIn(PEEK_FADE_TICKS, EasingType.EASE_IN_OUT_SINE);
         }
         boolean entering = to.equals("cover_enter_slide") || (to.equals("cover_dash") && from.isEmpty());

@@ -30,6 +30,8 @@ public final class PlayerCoverData {
     private int waypoint;
     private int stateTicks;
     private long lastActionTick = Long.MIN_VALUE / 2;
+    /** Server only: the peek key is held, so the peek resumes by itself when walking brings the player back to a spot that allows it. */
+    private boolean peekHeld;
     private int checkedColumn = Integer.MIN_VALUE;
 
     public CoverState state() {
@@ -85,6 +87,14 @@ public final class PlayerCoverData {
 
     void setCheckedColumn(int column) {
         checkedColumn = column;
+    }
+
+    boolean peekHeld() {
+        return peekHeld;
+    }
+
+    void setPeekHeld(boolean peekHeld) {
+        this.peekHeld = peekHeld;
     }
 
     /** Package-private: only {@link CoverManager} (server) and the client sync handler write state. */
