@@ -20,8 +20,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Optional over-the-shoulder camera, switched on and off with a key. While on it is the third-person
- * back view, closer to the player and shifted to one side. In cover the shoulder is the one away from
+ * Over-the-shoulder camera, switched on and off with a key and switched on by itself when the player enters
+ * cover (and off again when the cover ends, unless the player chose the camera by hand). While on it is the
+ * third-person back view, closer to the player and shifted to one side. In cover the shoulder is the one away from
  * the wall, so the wall never sits between the camera and the player. Off, the vanilla camera is untouched.
  *
  * <p>The distance goes through a NeoForge event; the lateral shift has no event, so
@@ -46,6 +47,9 @@ public final class ShoulderCamera {
     private static final double CLIP_MARGIN = 0.04;
 
     private static boolean enabled;
+    /** The mode was switched on by entering cover, so leaving cover switches it off again. */
+    private static boolean auto;
+    private static boolean wasInCover;
     /** Camera type to go back to when switched off. */
     @Nullable
     private static CameraType before;
@@ -70,17 +74,23 @@ public final class ShoulderCamera {
         if (player == null) {
             return;
         }
+        // A choice made by hand sticks: cover no longer switches the camera for this stay.
+        auto = false;
         if (enabled) {
             switchOff(mc);
         } else {
-            enabled = true;
-            before = mc.options.getCameraType();
-            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            switchOn(mc);
         }
         player.displayClientMessage(
                 Component.translatable(enabled ? "message.stealthcover.shoulder_on" : "message.stealthcover.shoulder_off"),
                 true);
         StealthCover.LOGGER.debug("Shoulder camera {}", enabled ? "on" : "off");
+    }
+
+    private static void switchOn(Minecraft mc) {
+        enabled = true;
+        before = mc.options.getCameraType();
+        mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
     }
 
     /** Leaving the world: give the vanilla camera type back, so the next world doesn't start in it. */
@@ -89,9 +99,10 @@ public final class ShoulderCamera {
         if (enabled) {
             switchOff(mc);
         }
+        auto = false;
+        wasInCover = false;
         side = sidePrev = sideTarget = 1;
         cover = coverPrev = 0;
-
     }
 
     private static void switchOff(Minecraft mc) {
@@ -110,11 +121,26 @@ public final class ShoulderCamera {
         if (enabled && mc.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
             enabled = false;
             before = null;
+            auto = false;
         }
         sidePrev = side;
         coverPrev = cover;
         PlayerCoverData data = ModAttachments.cover(player);
         boolean inCover = data.state().isInCover();
+        if (inCover != wasInCover) {
+            if (inCover && !enabled) {
+                switchOn(mc);
+                auto = true;
+                StealthCover.LOGGER.debug("Shoulder camera on (entered cover)");
+            } else if (!inCover && auto && enabled) {
+                switchOff(mc);
+                StealthCover.LOGGER.debug("Shoulder camera off (left cover)");
+            }
+            if (!inCover) {
+                auto = false;
+            }
+            wasInCover = inCover;
+        }
         Direction normal = data.wallNormal();
         if (inCover && normal != null) {
             // The wall lies opposite to its face normal; see on which side of the view it is.
