@@ -6,18 +6,25 @@ import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import com.zigythebird.playeranim.api.PlayerAnimationFactory;
 import com.zigythebird.playeranimcore.animation.layered.ModifierLayer;
 import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeModifier;
+import com.zigythebird.playeranimcore.animation.layered.modifier.AdjustmentModifier;
 import com.zigythebird.playeranimcore.easing.EasingType;
 import com.zigythebird.playeranimcore.enums.PlayState;
+import com.zigythebird.playeranimcore.math.Vec3f;
 import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.StealthCover;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ProjectileWeaponItem;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
@@ -35,6 +42,11 @@ final class CoverAnimations {
     /** Rising to peek and lowering again is a careful move, slower than the other switches. */
     private static final int PEEK_FADE_TICKS = 6;
     private static final String PEEK = "cover_peek";
+    /** The peek with a bow or crossbow raised over the cover; the `_left` one is for a bow in the left hand. */
+    private static final String AIM = "cover_peek_aim";
+    private static final String AIM_LEFT = "cover_peek_aim_left";
+    /** Ticks for the arms to take on (or give back) the head's pitch when the aim starts or ends. */
+    private static final float AIM_PITCH_TICKS = 6;
     /** Horizontal blocks per tick above which a player in cover counts as moving. */
     private static final double MOVE_SPEED = 0.02;
     /** A step is straight (no sideways lean) while the sideways speed is below this share of the forward one. */
@@ -51,18 +63,39 @@ final class CoverAnimations {
     private static final Map<UUID, String> CURRENT = new HashMap<>();
     private static final Map<UUID, Pending> PENDING = new HashMap<>();
     private static final Set<String> MISSING = new HashSet<>();
+    /** 0..1 per player: how much of the head's pitch the raised arms follow (eased per tick). */
+    private static final Map<UUID, Float> AIM_WEIGHT = new HashMap<>();
 
     private CoverAnimations() {}
 
     static void register(FMLClientSetupEvent event) {
         PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(LAYER, PRIORITY,
-                player -> new ModifierLayer<PlayerAnimationController>());
+                player -> new ModifierLayer<PlayerAnimationController>(null, aimPitch(player)));
+    }
+
+    /**
+     * Raised arms (the aim pose) follow where the head looks, like vanilla's bow pose: the animation holds them
+     * level, and this adds the player's pitch to their X rotation, so the bow points where the arrow will go.
+     */
+    private static AdjustmentModifier aimPitch(Player player) {
+        return new AdjustmentModifier(bone -> {
+            if (!bone.equals("right_arm") && !bone.equals("left_arm")) {
+                return Optional.empty();
+            }
+            float weight = AIM_WEIGHT.getOrDefault(player.getUUID(), 0F);
+            if (weight <= 0) {
+                return Optional.empty();
+            }
+            float pitch = (float) Math.toRadians(player.getXRot()) * weight;
+            return Optional.of(new AdjustmentModifier.PartModifier(new Vec3f(pitch, 0, 0), Vec3f.ZERO));
+        });
     }
 
     static void clear() {
         CURRENT.clear();
         PENDING.clear();
         MISSING.clear();
+        AIM_WEIGHT.clear();
     }
 
     static void onClientTick(ClientTickEvent.Post event) {
@@ -70,20 +103,27 @@ final class CoverAnimations {
         if (mc.level == null) {
             CURRENT.clear();
             PENDING.clear();
+            AIM_WEIGHT.clear();
             return;
         }
         CURRENT.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
+        AIM_WEIGHT.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
         PENDING.keySet().removeIf(uuid -> mc.level.getPlayerByUUID(uuid) == null);
         for (AbstractClientPlayer player : mc.level.players()) {
             UUID uuid = player.getUUID();
             String wanted = wanted(player);
+            float weight = AIM_WEIGHT.getOrDefault(uuid, 0F);
+            boolean aiming = isAim(wanted);
+            if (aiming ? weight < 1 : weight > 0) {
+                AIM_WEIGHT.put(uuid, Mth.clamp(weight + (aiming ? 1 : -1) / AIM_PITCH_TICKS, 0F, 1F));
+            }
             if (wanted.equals(CURRENT.getOrDefault(uuid, ""))) {
                 PENDING.remove(uuid);
                 continue;
             }
             // Entering cover and ending a peek have no arrival drift to wait out.
             String current = CURRENT.getOrDefault(uuid, "");
-            if (SETTLING.contains(wanted) && !current.isEmpty() && !current.equals(PEEK)) {
+            if (SETTLING.contains(wanted) && !current.isEmpty() && !isPeek(current)) {
                 Pending pending = PENDING.get(uuid);
                 int ticks = pending != null && pending.name().equals(wanted) ? pending.ticks() + 1 : 1;
                 if (ticks < SETTLE_TICKS) {
@@ -101,9 +141,28 @@ final class CoverAnimations {
             case NONE -> "";
             case SLIDING_TO_COVER -> "cover_enter_slide";
             case COVER_DASH -> "cover_dash";
-            case PEEKING -> PEEK;
+            case PEEKING -> aimAnimation(player);
             case IN_COVER -> gait(player);
         };
+    }
+
+    /** The peek, or its aiming version while a bow or crossbow (any ranged weapon) is in hand. */
+    private static String aimAnimation(AbstractClientPlayer player) {
+        boolean inMainHand = player.getMainHandItem().getItem() instanceof ProjectileWeaponItem;
+        if (!inMainHand && !(player.getOffhandItem().getItem() instanceof ProjectileWeaponItem)) {
+            return PEEK;
+        }
+        // The weapon's arm reaches out; for a left-handed player (or a bow in the off hand) that is the left one.
+        HumanoidArm arm = inMainHand ? player.getMainArm() : player.getMainArm().getOpposite();
+        return arm == HumanoidArm.LEFT ? AIM_LEFT : AIM;
+    }
+
+    private static boolean isAim(String name) {
+        return name.equals(AIM) || name.equals(AIM_LEFT);
+    }
+
+    private static boolean isPeek(String name) {
+        return name.equals(PEEK) || isAim(name);
     }
 
     /**
@@ -153,7 +212,7 @@ final class CoverAnimations {
     }
 
     private static AbstractFadeModifier fade(String from, String to) {
-        if (from.equals(PEEK) || to.equals(PEEK)) {
+        if (isPeek(from) || isPeek(to)) {
             return AbstractFadeModifier.standardFadeIn(PEEK_FADE_TICKS, EasingType.EASE_IN_OUT_SINE);
         }
         boolean entering = to.equals("cover_enter_slide") || (to.equals("cover_dash") && from.isEmpty());

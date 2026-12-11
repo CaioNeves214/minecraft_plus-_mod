@@ -77,6 +77,7 @@ animações usam keyframes lineares próximos uns dos outros.
 - **Espiar** (`cover_peek`): mesmas pernas do parado; o tronco sobe e endireita (~11° em vez de 20°),
   avança um pouco para o muro e a cabeça se estica para a frente, até os olhos passarem de um muro de
   1 bloco. A subida e a descida são o fade de 6 ticks entre as duas poses.
+- **Mira por cima do muro** (`cover_peek_aim`, `cover_peek_aim_left`): o peek aprovado com os braços estendidos à frente (arco no braço direito; a versão `_left` espelha). São geradas por `gerar_mira.py` a partir de `cover_peek.json`, ainda **não estão no `.bbmodel`** (importar com "PAL: Import Player Animation" quando for editar). A inclinação da cabeça é somada aos braços pelo código, não pelo JSON.
 - **Entrar em cobertura:** correndo toca `cover_enter_slide`; sem correr, `cover_dash` (a do G).
 - Alturas atuais do topo da cabeça (em pé = 32 px): parado e andando ~22, slide ~22, dash 24–26,
   peek ~26. A hitbox em cobertura tem 16 px, então a cabeça aparece acima de um muro de 1 bloco.
