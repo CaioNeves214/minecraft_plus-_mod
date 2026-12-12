@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera as texturas da tecla do indicador de cobertura (16x16, pixel art no estilo dos botões do Minecraft).
 
-    python3 docs/animacoes/gerar_tecla.py
+    python3 docs/texturas/gerar_tecla.py
 
 Escreve `key_v.png` (tecla com o V desenhado) e `key_blank.png` (tecla vazia, para quando o jogador troca a
 tecla de cobertura: o jogo escreve o nome da tecla por cima) em assets/stealthcover/textures/gui/.
