@@ -18,7 +18,6 @@ import org.lwjgl.glfw.GLFW;
 final class CoverKeyMappings {
     static final KeyMapping COVER = key("cover", GLFW.GLFW_KEY_V);
     private static final KeyMapping PEEK = key("peek", GLFW.GLFW_KEY_R);
-    private static final KeyMapping DASH = key("dash", GLFW.GLFW_KEY_G);
     private static final KeyMapping CAMERA = key("shoulder_camera", GLFW.GLFW_KEY_B);
 
     private static boolean peeking;
@@ -33,7 +32,6 @@ final class CoverKeyMappings {
     static void register(RegisterKeyMappingsEvent event) {
         event.register(COVER);
         event.register(PEEK);
-        event.register(DASH);
         event.register(CAMERA);
     }
 
@@ -43,14 +41,11 @@ final class CoverKeyMappings {
             return;
         }
         while (COVER.consumeClick()) {
-            // Taking cover needs Shift held (the server enforces it too); leaving with V works without it.
+            // Taking cover needs Shift held (the server enforces it too); in cover V moves to another cover without it.
             if (ModAttachments.stateOf(Minecraft.getInstance().player).isInCover()
                     || Minecraft.getInstance().player.isShiftKeyDown()) {
                 send(CoverActionPayload.Action.TOGGLE_COVER);
             }
-        }
-        while (DASH.consumeClick()) {
-            send(CoverActionPayload.Action.DASH);
         }
         while (CAMERA.consumeClick()) {
             ShoulderCamera.toggle();

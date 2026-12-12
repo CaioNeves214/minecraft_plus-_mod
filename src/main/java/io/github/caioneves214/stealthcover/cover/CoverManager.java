@@ -35,10 +35,11 @@ public final class CoverManager {
         PlayerCoverData data = ModAttachments.cover(player);
         switch (action) {
             case TOGGLE_COVER -> {
-                if (data.state().isInCover()) {
-                    exitCover(player);
-                } else {
+                // V never leaves cover: it takes one, or moves to another one from IN_COVER.
+                if (data.state() == CoverState.NONE) {
                     enterCover(player, data);
+                } else if (data.state() == CoverState.IN_COVER) {
+                    switchCover(player, data);
                 }
             }
             case PEEK_START -> {
@@ -53,7 +54,6 @@ public final class CoverManager {
                     changeState(player, data, CoverState.IN_COVER);
                 }
             }
-            case DASH -> dash(player, data);
             case LEAVE_COVER -> {
                 if (data.state() == CoverState.IN_COVER) {
                     exitCover(player);
@@ -89,11 +89,14 @@ public final class CoverManager {
                 : CoverState.COVER_DASH;
     }
 
-    private static void dash(ServerPlayer player, PlayerCoverData data) {
+    /**
+     * V while already in cover: runs to the other cover the aim points at (the one the indicator shows), from anywhere
+     * along the wall and without Shift. With none in reach it only says so; V never leaves the cover.
+     */
+    private static void switchCover(ServerPlayer player, PlayerCoverData data) {
         CoverTrack track = data.track();
         Direction normal = data.wallNormal();
-        if (data.state() != CoverState.IN_COVER || track == null || normal == null
-                || !track.atEdge(player.position(), EDGE_TOLERANCE) || !takeScanSlot(player, data)) {
+        if (track == null || normal == null || !takeScanSlot(player, data)) {
             return;
         }
         CoverScanner.Dash dash = CoverScanner.findDash(player.level(), player.position(), player.getYRot(),

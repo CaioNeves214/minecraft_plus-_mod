@@ -8,6 +8,7 @@ import io.github.caioneves214.stealthcover.StealthCover;
 import io.github.caioneves214.stealthcover.cover.CoverScanner;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.CoverTrack;
+import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -35,6 +36,9 @@ import javax.annotation.Nullable;
  * While Shift is held outside cover, marks the cover V would take: one white outline around the whole wall and, just
  * above it, a keycap with "Cover". The wall comes from {@link CoverScanner#findNearest}, the same call the server
  * makes when V is pressed, so the marker is what the key will actually do.
+ *
+ * <p>While already in cover (no Shift needed) it marks the other cover V would run to instead, from
+ * {@link CoverScanner#findDash}, the same call the server makes for that V.
  *
  * <p>Purely visual and client-only. The scan is a handful of block reads every few ticks, only while Shift is held.
  * The keycap lives in the world (it is projected from a point above the wall), not fixed on the HUD.
@@ -82,7 +86,15 @@ public final class CoverIndicator {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.screen != null || !player.isAlive() || player.isSpectator()
-                || !player.isShiftKeyDown() || !player.onGround() || ModAttachments.stateOf(player) != CoverState.NONE) {
+                || !player.onGround()) {
+            reset();
+            return;
+        }
+        // Outside cover the indicator needs Shift (taking cover does); in cover the player is already crouched, so it
+        // shows the other cover V would run to, without Shift.
+        CoverState state = ModAttachments.stateOf(player);
+        boolean switching = state == CoverState.IN_COVER;
+        if (!switching && (state != CoverState.NONE || !player.isShiftKeyDown())) {
             reset();
             return;
         }
@@ -90,7 +102,16 @@ public final class CoverIndicator {
             return;
         }
         cooldown = SCAN_TICKS;
-        target = CoverScanner.findNearest(mc.level, player.position(), player.getYRot());
+        if (switching) {
+            PlayerCoverData data = ModAttachments.cover(player);
+            CoverTrack track = data.track();
+            Direction normal = data.wallNormal();
+            CoverScanner.Dash dash = track == null || normal == null ? null
+                    : CoverScanner.findDash(mc.level, player.position(), player.getYRot(), track, normal);
+            target = dash == null ? null : dash.spot();
+        } else {
+            target = CoverScanner.findNearest(mc.level, player.position(), player.getYRot());
+        }
         wall = target == null ? null : wallBox(mc.level, target);
     }
 
