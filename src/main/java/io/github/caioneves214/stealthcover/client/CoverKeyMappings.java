@@ -13,14 +13,11 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * Cover keys. Each press only sends an intent; the server decides what happens. The camera key is
- * the exception: it is purely local.
+ * the exception: it is purely local. Peeking has no key of its own: see {@link CoverAim}.
  */
 final class CoverKeyMappings {
     static final KeyMapping COVER = key("cover", GLFW.GLFW_KEY_V);
-    private static final KeyMapping PEEK = key("peek", GLFW.GLFW_KEY_R);
     private static final KeyMapping CAMERA = key("shoulder_camera", GLFW.GLFW_KEY_B);
-
-    private static boolean peeking;
 
     private CoverKeyMappings() {}
 
@@ -31,13 +28,11 @@ final class CoverKeyMappings {
 
     static void register(RegisterKeyMappingsEvent event) {
         event.register(COVER);
-        event.register(PEEK);
         event.register(CAMERA);
     }
 
     static void onClientTick(ClientTickEvent.Post event) {
         if (Minecraft.getInstance().player == null) {
-            peeking = false;
             return;
         }
         while (COVER.consumeClick()) {
@@ -49,10 +44,6 @@ final class CoverKeyMappings {
         }
         while (CAMERA.consumeClick()) {
             ShoulderCamera.toggle();
-        }
-        if (PEEK.isDown() != peeking) {
-            peeking = !peeking;
-            send(peeking ? CoverActionPayload.Action.PEEK_START : CoverActionPayload.Action.PEEK_END);
         }
     }
 

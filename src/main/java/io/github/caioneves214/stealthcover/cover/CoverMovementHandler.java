@@ -14,6 +14,8 @@ public final class CoverMovementHandler {
     public static final double DASH_SPEED = 0.3;
     private static final double STRAFE_SPEED = 0.09;
     private static final double SNAP_SPEED = 0.15;
+    /** Stepping out of a corner to peek, and back: about 5 ticks for the whole step. */
+    private static final double STEP_SPEED = 0.09;
     private static final double DEAD_ZONE = 0.2;
     /** Share of the walking speed kept while aiming (peeking), so the aim stays steady. */
     public static final double AIM_SPEED_SCALE = 0.5;
@@ -46,8 +48,18 @@ public final class CoverMovementHandler {
         double target = Math.abs(amount) < DEAD_ZONE
                 ? track.clamp(along)
                 : track.clamp(along + amount * STRAFE_SPEED * speedScale);
+        // Past the end of the track (back from a corner peek) the player returns at the pace they stepped out.
+        return towards(track, pos, target);
+    }
+
+    /** Horizontal velocity of a corner peek: out to {@link CoverTrack#leanAlong(int)} and then still, whatever the keys. */
+    public static Vec3 stepOut(CoverTrack track, Vec3 pos, int side) {
+        return towards(track, pos, track.leanAlong(side));
+    }
+
+    private static Vec3 towards(CoverTrack track, Vec3 pos, double targetAlong) {
         return track.vec(
-                Mth.clamp(target - along, -SNAP_SPEED, SNAP_SPEED),
+                Mth.clamp(targetAlong - track.along(pos), -STEP_SPEED, STEP_SPEED),
                 0,
                 Mth.clamp(track.line() - track.across(pos), -SNAP_SPEED, SNAP_SPEED));
     }

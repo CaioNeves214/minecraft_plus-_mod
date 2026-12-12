@@ -95,8 +95,8 @@ public final class StealthCoverCommand {
     private static int info(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         PlayerCoverData data = ModAttachments.cover(player);
-        String msg = String.format(Locale.ROOT, "state=%s normal=%s low=%s ticks=%d | hitbox %.2f x %.2f, eye %.2f | pos %.2f %.2f %.2f | %s",
-                data.state(), data.wallNormal(), data.lowCover(), data.stateTicks(),
+        String msg = String.format(Locale.ROOT, "state=%s normal=%s low=%s corner=%d ticks=%d | hitbox %.2f x %.2f, eye %.2f | pos %.2f %.2f %.2f | %s",
+                data.state(), data.wallNormal(), data.lowCover(), data.peekSide(), data.stateTicks(),
                 player.getBbWidth(), player.getBbHeight(), player.getEyeHeight(),
                 player.getX(), player.getY(), player.getZ(), data.track());
         source.sendSuccess(() -> Component.literal(msg), false);

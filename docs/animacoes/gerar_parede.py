@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Gera as poses de cobertura ALTA: `cover_wall_*` (de perfil para a parede) e `cover_corner_aim_*` (mira pela quina).
+
+Tudo sai do `rig.py`, que gira tronco, cabeça e braços como UM grupo em torno do quadril: o ombro nunca descola.
+
+Lados (os de `CoverBodyLock`): `_right` = o corpo olha para a direita de quem está de COSTAS para a parede, ou seja, a
+parede fica à direita do corpo (o braço direito é o da parede). `_left` é o espelho. Nas poses da quina, `_outleft` /
+`_outright` é o lado para onde o corpo sai, visto por quem olha para a parede (o inverso). `_lh` = arco na mão esquerda.
+
+- `cover_wall_idle_<lado>`: respirando, 2 s. `cover_wall_walk_<lado>`: andando para a frente ao longo da parede, 12 ticks.
+- `cover_corner_aim_<out>[_lh]`: corpo inclinado e deslocado para fora pelo quadril, pés plantados, braços na mira.
+
+No jogo o corpo de perfil é virado 75 graus pela trava (`CoverBodyLock`): o centro do jogador fica a 5,3 px da face da
+parede, então o corpo todo é afastado `AWAY` px dela. A PAL não dobra membros: o quadril desce `DROP` px e as pernas, retas,
+ficam um pouco abertas no sentido da parede (uma à frente, outra atrás), cada uma com a sola no chão (`rig.leg`).
+
+Verifique antes de gerar: `python3 docs/animacoes/verificar_poses.py`.
+Escreve os JSONs do mod e, com `--bbmodel`, as mesmas animações em `stealthcover_player.bbmodel`.
+
+Uso: python3 docs/animacoes/gerar_parede.py [--bbmodel]
+"""
+import math
+import sys
+
+import gerar_mira as gm
+import rig
+
+# --- corpo ---
+# Quanto o quadril (e com ele o grupo todo) desce, em pixels. Em pé = 32 px de altura.
+DROP = 2.0
+# Chão: a sola do pé de apoio fica a esta altura.
+FLOOR = 0.0
+
+# --- de perfil (valores do lado `_right`: a parede fica à direita do corpo, ou seja, em -X) ---
+# Afastamento do corpo todo da parede (px, para a esquerda do corpo). O centro está a 5,3 px da face, e o braço do lado da
+# parede iria 3 px para dentro dela.
+AWAY = 3.2
+LEAN = 4.0             # tronco inclinado para a frente (graus)
+WALL_ARM = (-2.0, 0, 0)     # braço do lado da parede: quase vertical, rente ao corpo
+FREE_ARM = (-8.0, 0, -4.0)  # braço de fora, solto, 8 graus à frente e um pouco aberto
+FRONT_LEG = -14.0      # perna da frente (X negativo = para a frente) e a de trás: ~6 px entre os pés
+BACK_LEG = 10.0
+STANCE = 3.0           # abertura lateral dos pés (graus de Z)
+BREATH = [0.0, 0.1, 0.2, 0.1, 0.0]   # quanto o peito avança em cada keyframe de 0,5 s
+
+# --- andando de perfil ---
+WALK_TICKS = 12
+TRAVEL_OFF = math.radians(15)         # o corpo está virado 75 graus: o caminho faz 15 graus com a frente dele
+STEP = 0.09 * (WALK_TICKS / 2) * rig.PX_PER_BLOCK * math.cos(TRAVEL_OFF)  # px que o pé de apoio recua em meio ciclo
+SWAY_LEAN = 1.0        # balanço do tronco a cada passo (graus)
+BOB = 0.3              # subida do quadril no apoio (px)
+LIFT = 1.2             # o pé que avança sobe (px)
+ARM_SWING = 12.0       # balanço máximo dos braços (graus); o do lado da parede, metade
+# Andando, o corpo está virado 75 graus: o caminho faz 15 graus com a frente dele, então o pé de apoio também recua de lado
+# (para longe da parede) no corpo, na mesma proporção. Sem isso ele patina de lado.
+LATERAL = math.sin(TRAVEL_OFF) / math.cos(TRAVEL_OFF)
+
+# --- mira pela quina (valores de `_outleft`: o corpo sai para a esquerda, +X) ---
+AIM_DROP = 2.0         # centro dos braços estendidos em ~1,17 bloco, onde nasce a flecha
+AIM_SHIFT = 3.5        # deslocamento do grupo de cima para fora (px)
+AIM_TILT = 10.0        # inclinação lateral do grupo de cima para fora (graus de Z)
+AIM_LEAN = 3.0         # e um pouco à frente
+AIM_BREATH = [0.0, 0.05, 0.1, 0.05, 0.0]
+# As pernas acompanham o quadril deslocado: o topo de cada uma fica sob o tronco (a ~2 px do centro dele), os pés a ~4 px
+# um do outro e o peso na perna de fora. Antes elas ficavam onde o corpo estava e os pés iam a 7 px: desgrudava do tronco.
+LEG_FOLLOW = 0.9              # quanto do deslocamento do quadril as pernas seguem (1 = o topo sob o centro do tronco)
+OUTER_LEG = (3.0, 0, -2.0)    # perna de fora: um pouco atrás, quase reta, com o peso
+INNER_LEG = (-4.5, 0, 1.5)    # perna de dentro: um pouco à frente, só apoiando
+OUTER_LEG_X = 0.0             # ajuste fino do topo de cada perna (px), além de LEG_FOLLOW
+INNER_LEG_X = 0.0
+
+
+def keyed(times, frames):
+    """{parte: {canal: {tempo: {"vector": [...]}}}} a partir de um quadro por tempo; canal constante = uma tecla só."""
+    bones = {}
+    for index, frame in enumerate(frames):
+        for part, channels in frame.items():
+            for channel, vector in channels.items():
+                bones.setdefault(part, {}).setdefault(channel, []).append((times[index], vector))
+    out = {}
+    for part, channels in bones.items():
+        out[part] = {}
+        for channel, keys in channels.items():
+            if all(v == keys[0][1] for _, v in keys):
+                keys = keys[:1]
+                keys = [("0", keys[0][1])]
+            out[part][channel] = {gm.fmt_time(t) if not isinstance(t, str) else t: {"vector": v} for t, v in keys}
+    return out
+
+
+def foot_z_to_angle(z):
+    """Rotação X (graus) que leva o centro da base da perna a `z` px (negativo = para a frente)."""
+    low, high = -80.0, 80.0
+    for _ in range(60):
+        middle = (low + high) / 2
+        if rig.rotate((middle, 0, 0), (0, -rig.LEG, 0))[2] < z:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def legs(front, back, x, lift_front=0.0, lift_back=0.0):
+    """As duas pernas de perfil `_right`: a esquerda (de fora) à frente, a direita (da parede) atrás."""
+    return {
+        "left_leg": rig.leg((front, 0, -STANCE), hip=(x + 0.15, 0, 0), lift=FLOOR + lift_front),
+        "right_leg": rig.leg((back, 0, STANCE), hip=(x - 0.15, 0, 0), lift=FLOOR + lift_back),
+    }
+
+
+def wall_idle():
+    """Parado de perfil: respiração de 2 s, só o peito vai e volta."""
+    times = ["0", "0.5", "1", "1.5", "2"]
+    frames = []
+    for c in BREATH:
+        frame = rig.upper(lean=(LEAN + 10 * c, 0, 0), hip=(AWAY, -DROP, 0), right_arm=WALL_ARM, left_arm=FREE_ARM)
+        frame.update(legs(FRONT_LEG, BACK_LEG, AWAY))
+        frames.append(frame)
+    return {"animation_length": 2, "loop": True, "bones": keyed(times, frames)}
+
+
+def wall_walk():
+    """Andando para a frente de perfil: passos curtos e furtivos; os braços balançam pouco."""
+    ticks = WALK_TICKS
+    amp = foot_z_to_angle(STEP / 2)
+    times = [gm.fmt_time(k * 0.05) for k in range(ticks + 1)]
+    frames = []
+    for k in range(ticks + 1):
+        p = (k % ticks) / ticks
+        # Uma perna apoia (o pé recua no corpo, devagar e sem patinar) enquanto a outra avança e sobe.
+        # `a` percorre o ciclo da perna da parede (direita); a esquerda está meio ciclo adiante.
+        def foot(phase):
+            """(z do pé em px, altura da sola): apoio na primeira metade do ciclo, balanço na segunda."""
+            if phase < 0.5:
+                return -STEP / 2 + STEP * (phase / 0.5), 0.0
+            u = (phase - 0.5) / 0.5
+            return STEP / 2 - STEP * u, LIFT * math.sin(math.pi * u)
+
+        z_right, lift_right = foot(p)
+        z_left, lift_left = foot((p + 0.5) % 1)
+        # O pé desliza de lado junto com o recuo (`z` anda de -STEP/2 a +STEP/2: `x` acompanha, para longe da parede).
+        x_right, x_left = z_right * LATERAL, z_left * LATERAL
+        angle_right, angle_left = foot_z_to_angle(z_right), foot_z_to_angle(z_left)
+        bob = BOB * math.cos(4 * math.pi * p)
+        sway = SWAY_LEAN * math.sin(4 * math.pi * p)
+        # Os braços balançam ao contrário da perna do mesmo lado; o da parede só metade.
+        right_arm = (WALL_ARM[0] - 0.5 * ARM_SWING * angle_right / amp, WALL_ARM[1], WALL_ARM[2])
+        left_arm = (FREE_ARM[0] - ARM_SWING * angle_left / amp, FREE_ARM[1], FREE_ARM[2])
+        frame = rig.upper(lean=(LEAN + sway, 0, 0), hip=(AWAY, -DROP + bob, 0), right_arm=right_arm, left_arm=left_arm)
+        frame["right_leg"] = rig.leg((angle_right, 0, STANCE), hip=(AWAY - 0.15 + x_right, 0, 0), lift=FLOOR + lift_right)
+        frame["left_leg"] = rig.leg((angle_left, 0, -STANCE), hip=(AWAY + 0.15 + x_left, 0, 0), lift=FLOOR + lift_left)
+        frames.append(frame)
+    return {"animation_length": round(ticks * 0.05, 4), "loop": True, "bones": keyed(times, frames)}
+
+
+def corner_aim(left_handed):
+    """Mira pela quina saindo para a ESQUERDA do corpo (`_outleft`). Mão direita = arco na direita (a de dentro, a crítica)."""
+    times = ["0", "0.5", "1", "1.5", "2"]
+    bow, string = ("left_arm", "right_arm") if left_handed else ("right_arm", "left_arm")
+    rotations = {}
+    for bone, rotation in ((bow, gm.BOW_ARM), (string, gm.STRING_ARM)):
+        x, y, z = rotation
+        rotations[bone] = (x, -y, -z) if left_handed else (x, y, z)
+    frames = []
+    for c in AIM_BREATH:
+        frame = rig.upper(lean=(AIM_LEAN + 4 * c, 0, AIM_TILT), hip=(AIM_SHIFT, -AIM_DROP, 0),
+                          right_arm=rotations["right_arm"], left_arm=rotations["left_arm"])
+        follow = AIM_SHIFT * LEG_FOLLOW
+        frame["left_leg"] = rig.leg(OUTER_LEG, hip=(follow + 0.15 + OUTER_LEG_X, 0, 0), lift=FLOOR)
+        frame["right_leg"] = rig.leg(INNER_LEG, hip=(follow - 0.15 + INNER_LEG_X, 0, 0), lift=FLOOR)
+        frames.append(frame)
+    return {"animation_length": 2, "loop": True, "bones": keyed(times, frames)}
+
+
+def build():
+    made = {}
+    for side, mirror in (("right", False), ("left", True)):
+        for name, animation in (("idle", wall_idle()), ("walk", wall_walk())):
+            made[f"cover_wall_{name}_{side}"] = mirrored(animation) if mirror else animation
+    # Sair pela esquerda com o arco na direita é o par (outleft, rh) e, espelhado, (outright, lh).
+    right, left = corner_aim(False), corner_aim(True)
+    made["cover_corner_aim_outleft"] = right
+    made["cover_corner_aim_outleft_lh"] = left
+    made["cover_corner_aim_outright"] = mirrored(left)
+    made["cover_corner_aim_outright_lh"] = mirrored(right)
+    return made
+
+
+def mirrored(animation):
+    """A mesma animação do outro lado: troca direita/esquerda e inverte rotação Y/Z e posição X."""
+    swap = {"right_arm": "left_arm", "left_arm": "right_arm", "right_leg": "left_leg", "left_leg": "right_leg"}
+    bones = {}
+    for part, channels in animation["bones"].items():
+        new = {}
+        for channel, keys in channels.items():
+            new[channel] = {}
+            for time, value in keys.items():
+                x, y, z = value["vector"]
+                new[channel][time] = {"vector": [x, -y + 0.0, -z + 0.0] if channel == "rotation" else [-x + 0.0, y, z]}
+        bones[swap.get(part, part)] = new
+    return {"animation_length": animation["animation_length"], "loop": animation["loop"], "bones": bones}
+
+
+OLD = ("cover_wall_idle", "cover_wall_strafe_left", "cover_wall_strafe_right")
+
+
+def main():
+    made = build()
+    for name, animation in made.items():
+        gm.write_json(name, animation)
+        print(name)
+    for old in OLD:  # as poses de costas, que esta geração substitui
+        path = gm.DIR / f"{old}.json"
+        if path.exists():
+            path.unlink()
+            print("removido", path.name)
+    if "--bbmodel" in sys.argv:
+        import json
+        bb = json.loads(gm.BBMODEL.read_text(encoding="utf-8"))
+        group_ids = {g["name"]: g["uuid"] for g in bb["groups"]}
+        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_wall_", "cover_corner_"))]
+        bb["animations"] += [gm.to_bbmodel(n, a, group_ids) for n, a in made.items()]
+        gm.BBMODEL.write_text(json.dumps(bb, indent=1, separators=(",", ": "), ensure_ascii=False),
+                              encoding="utf-8", newline="\n")
+        print("bbmodel atualizado")
+
+
+if __name__ == "__main__":
+    main()

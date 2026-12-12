@@ -1,7 +1,6 @@
 package io.github.caioneves214.stealthcover.stealth;
 
 import io.github.caioneves214.stealthcover.ModAttachments;
-import io.github.caioneves214.stealthcover.cover.CoverManager;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.CoverTrack;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
@@ -34,8 +33,8 @@ public final class MultiPointRaycaster {
     }
 
     /**
-     * The eye position, except when peeking around a tall wall: the hitbox can't lean, so the
-     * head is moved past the corner here.
+     * The eye position, except when peeking around a tall wall: from the start of the step out, the head is where
+     * the step ends, past the corner the player is leaning out of.
      */
     private static Vec3 head(Player player) {
         Vec3 eye = player.getEyePosition();
@@ -44,10 +43,10 @@ public final class MultiPointRaycaster {
         }
         PlayerCoverData data = ModAttachments.cover(player);
         CoverTrack track = data.track();
-        if (data.lowCover() || track == null || !track.atEdge(player.position(), CoverManager.EDGE_TOLERANCE)) {
+        if (track == null || data.peekSide() == 0) {
             return eye;
         }
-        return track.vec(track.leanAlong(player.position()), eye.y, track.across(eye));
+        return track.vec(track.leanAlong(data.peekSide()), eye.y, track.across(eye));
     }
 
     private static boolean canSee(LivingEntity viewer, Vec3 from, Vec3 to) {

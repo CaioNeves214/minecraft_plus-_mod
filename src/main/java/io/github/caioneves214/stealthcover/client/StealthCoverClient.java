@@ -2,6 +2,7 @@ package io.github.caioneves214.stealthcover.client;
 
 import io.github.caioneves214.stealthcover.StealthCover;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -21,7 +22,16 @@ public final class StealthCoverClient {
         modEventBus.addListener(AimReticle::register);
         modEventBus.addListener(CoverIndicator::register);
         NeoForge.EVENT_BUS.addListener(CoverKeyMappings::onClientTick);
+        NeoForge.EVENT_BUS.addListener(CoverAim::onUse);
+        NeoForge.EVENT_BUS.addListener(CoverAim::onClientTick);
         NeoForge.EVENT_BUS.addListener(CoverClientMovement::onMovementInput);
+        // Before the animations, which follow the side the lock settles on.
+        NeoForge.EVENT_BUS.addListener(CoverBodyLock::onClientTick);
+        NeoForge.EVENT_BUS.addListener(CoverBodyLock::onFrameStart);
+        NeoForge.EVENT_BUS.addListener(CoverBodyLock::onRenderLevel);
+        // Last, so a mod that cancels the render does it before the rotations are swapped.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, CoverBodyLock::onRenderPlayer);
+        NeoForge.EVENT_BUS.addListener(CoverBodyLock::onRenderPlayerDone);
         NeoForge.EVENT_BUS.addListener(CoverAnimations::onClientTick);
         NeoForge.EVENT_BUS.addListener(ShoulderCamera::onClientTick);
         NeoForge.EVENT_BUS.addListener(ShoulderCamera::onDistance);
@@ -31,6 +41,8 @@ public final class StealthCoverClient {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             ClientPayloadHandler.clear();
             CoverAnimations.clear();
+            CoverBodyLock.clear();
+            CoverAim.reset();
             ShoulderCamera.reset();
             CoverIndicator.reset();
         });

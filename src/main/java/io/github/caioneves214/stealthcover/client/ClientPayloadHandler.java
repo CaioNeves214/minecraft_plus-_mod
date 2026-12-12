@@ -20,7 +20,7 @@ public final class ClientPayloadHandler {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && mc.level.getEntity(payload.entityId()) instanceof Player player) {
             ModAttachments.cover(player).applySync(payload.state(), payload.wallNormal().orElse(null), payload.lowCover(),
-                    payload.track().orElse(null), payload.path());
+                    payload.track().orElse(null), payload.path(), payload.peekSide());
             // Same hitbox as the server: EntityEvent.Size reads the state we just stored.
             player.refreshDimensions();
         }

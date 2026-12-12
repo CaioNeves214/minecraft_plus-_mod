@@ -118,7 +118,7 @@ def to_bbmodel(name, animation, group_ids):
                     "interpolation": "linear",
                 })
         animators[group_ids[bone]] = {"name": bone, "type": "bone", "keyframes": keyframes}
-    return {"uuid": str(uuid.uuid4()), "name": name, "loop": "loop", "override": False,
+    return {"uuid": str(uuid.uuid4()), "name": name, "loop": "loop" if animation.get("loop", True) else "once", "override": False,
             "length": animation["animation_length"], "snapping": 20, "selected": False, "animators": animators}
 
 

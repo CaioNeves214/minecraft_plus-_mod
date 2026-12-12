@@ -2,6 +2,7 @@ package io.github.caioneves214.stealthcover.gametest;
 
 import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.StealthCover;
+import io.github.caioneves214.stealthcover.cover.CoverManager;
 import io.github.caioneves214.stealthcover.cover.CoverScanner;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.stealth.SuspicionTracker;
@@ -164,7 +165,8 @@ public final class VisionGameTests {
     private static void cover(GameTestHelper helper, Player player, CoverState state) {
         CoverScanner.Spot spot = CoverScanner.findNearest(helper.getLevel(), player.position(), NORTH);
         helper.assertTrue(spot != null, "no cover next to the player");
-        ModAttachments.cover(player).applySync(state, spot.normal(), spot.low(), spot.track(), List.of());
+        int corner = spot.low() ? 0 : spot.track().cornerAt(player.position(), NORTH, CoverManager.EDGE_TOLERANCE);
+        ModAttachments.cover(player).applySync(state, spot.normal(), spot.low(), spot.track(), List.of(), corner);
         player.refreshDimensions();
     }
 

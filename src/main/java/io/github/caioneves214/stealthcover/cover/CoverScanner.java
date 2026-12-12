@@ -209,6 +209,18 @@ public final class CoverScanner {
         return column == null ? null : column.low();
     }
 
+    /**
+     * Can the player at {@code pos} step out of the corner {@code side} (a corner peek): the whole way free for the
+     * peeking hitbox, with floor at the end. An inner corner, a block beside the wall or a hole refuse it.
+     */
+    public static boolean canStepOut(Level level, CoverTrack track, Vec3 pos, int side) {
+        double height = CoverState.PEEKING.dimensions().height();
+        Vec3 from = new Vec3(pos.x, track.y(), pos.z);
+        Vec3 out = track.vec(track.leanAlong(side), track.y(), track.line());
+        return level.noCollision(box(from, HALF_WIDTH - 1.0E-3, 0.001, height)
+                .minmax(box(out, HALF_WIDTH - 1.0E-3, 0.001, height))) && hasFloor(level, out);
+    }
+
     // --- geometry ---
 
     /** Expands a column into the whole wall segment around it. */
@@ -290,8 +302,11 @@ public final class CoverScanner {
     /** Room for the cover hitbox at {@code pos}, with floor under its centre. */
     private static boolean standable(Level level, Vec3 pos) {
         double height = CoverState.IN_COVER.dimensions().height();
-        return level.noCollision(box(pos, HALF_WIDTH, 0.001, height))
-                && !level.noCollision(box(pos, 0.05, -STEP_HEIGHT, 0));
+        return level.noCollision(box(pos, HALF_WIDTH, 0.001, height)) && hasFloor(level, pos);
+    }
+
+    private static boolean hasFloor(Level level, Vec3 pos) {
+        return !level.noCollision(box(pos, 0.05, -STEP_HEIGHT, 0));
     }
 
     /** Can the low hitbox run straight from {@code from} to {@code to}: no obstacle, no drop. */

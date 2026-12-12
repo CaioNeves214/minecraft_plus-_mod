@@ -4,7 +4,7 @@ NeoForge 1.21.1 mod `stealthcover` (package `io.github.caioneves214.stealthcover
 
 ## Status
 
-Etapas 0-3 (bootstrap, contracts, cover mechanics, mob perception) done. Etapa 4 (animations, camera, reticle, Shift cover indicator) done except the visual lean of a corner peek (should match `CoverTrack#leanAlong`; the camera does not follow it yet). Next: that lean, then Etapa 5. Work is on `main`; remote `origin` is SSH (HTTPS has no credentials on this machine).
+Etapas 0-3 (bootstrap, contracts, cover mechanics, mob perception) done. Etapa 4 (animations, camera, reticle, Shift cover indicator) done, including tall cover seen side-on (render-only `CoverBodyLock`), the corner step out (`CoverTrack.LEAN`) and its poses; aiming is the peek (no R key). Next: Etapa 5. Work is on `main`; remote `origin` is SSH (HTTPS has no credentials on this machine).
 
 ## Where the detail lives (load only when needed)
 

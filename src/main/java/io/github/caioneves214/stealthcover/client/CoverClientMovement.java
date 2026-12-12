@@ -25,16 +25,19 @@ final class CoverClientMovement {
      */
     private static final double LEAVE_ALIGNMENT = 0.9;
 
+    /** While aiming, the back key leaves unless it points at the wall more squarely than this (about 60 degrees). */
+    private static final double BACK_INTO_WALL = 0.5;
+
     /** The player was already steering away from the wall on the previous tick. */
     private static boolean wasLeaving;
-    /** IN_COVER has lasted at least one tick, so {@link #wasLeaving} is meaningful. */
-    private static boolean tracking;
+    /** State {@link #wasLeaving} was read in; another one starts over. NONE when there is nothing to compare with. */
+    private static CoverState trackedState = CoverState.NONE;
 
     private CoverClientMovement() {}
 
     static void onMovementInput(MovementInputUpdateEvent event) {
         if (!(event.getEntity() instanceof LocalPlayer player) || !ModAttachments.stateOf(player).isInCover()) {
-            tracking = false;
+            trackedState = CoverState.NONE;
             return;
         }
         PlayerCoverData data = ModAttachments.cover(player);
@@ -50,9 +53,11 @@ final class CoverClientMovement {
             case COVER_DASH -> CoverMovementHandler.follow(data, pos, CoverMovementHandler.DASH_SPEED);
             case IN_COVER -> CoverMovementHandler.strafe(track, pos,
                     input.leftImpulse, input.forwardImpulse, player.getYRot());
-            // Peeking (aiming) still walks along the wall, slower.
-            case PEEKING -> CoverMovementHandler.strafe(track, pos,
-                    input.leftImpulse, input.forwardImpulse, player.getYRot(), CoverMovementHandler.AIM_SPEED_SCALE);
+            // Around a corner the player steps out and stands still; over the top they still walk along the wall, slower.
+            case PEEKING -> data.peekSide() != 0
+                    ? CoverMovementHandler.stepOut(track, pos, data.peekSide())
+                    : CoverMovementHandler.strafe(track, pos, input.leftImpulse, input.forwardImpulse,
+                            player.getYRot(), CoverMovementHandler.AIM_SPEED_SCALE);
             case NONE -> Vec3.ZERO;
         };
         player.setDeltaMovement(velocity.x, player.getDeltaMovement().y, velocity.z);
@@ -68,31 +73,36 @@ final class CoverClientMovement {
     /**
      * Pressing the key that walks away from the wall (S facing it, W with the back to it) leaves cover. It fires
      * once per press, and a key already held when cover begins doesn't count, so entering never bounces out.
+     * While aiming the view is rarely square to the wall and the player must always be able to step back out of it, so
+     * there the back key alone is enough; the weapon stays drawn.
      * Only an intent goes to the server, which decides.
      */
     private static void trackLeaving(LocalPlayer player, PlayerCoverData data, Input input) {
-        if (data.state() != CoverState.IN_COVER) {
-            tracking = false;
+        boolean peeking = data.state() == CoverState.PEEKING;
+        if (data.state() != CoverState.IN_COVER && !peeking || data.wallNormal() == null) {
+            trackedState = CoverState.NONE;
             return;
         }
-        boolean leaving = pointsAwayFromWall(player, data.wallNormal(), input.leftImpulse, input.forwardImpulse);
-        if (tracking && leaving && !wasLeaving) {
+        double toward = towardWall(player, data.wallNormal(), input.leftImpulse, input.forwardImpulse);
+        boolean leaving = toward < -LEAVE_ALIGNMENT
+                || peeking && input.forwardImpulse < 0 && toward < BACK_INTO_WALL;
+        if (trackedState == data.state() && leaving && !wasLeaving) {
             PacketDistributor.sendToServer(new CoverActionPayload(CoverActionPayload.Action.LEAVE_COVER));
         }
         wasLeaving = leaving;
-        tracking = true;
+        trackedState = data.state();
     }
 
-    private static boolean pointsAwayFromWall(LocalPlayer player, Direction normal, float left, float forward) {
+    /** How squarely the input points at the wall: 1 straight at it, -1 straight away, 0 along it or no input. */
+    private static double towardWall(LocalPlayer player, Direction normal, float left, float forward) {
         double length = Math.hypot(left, forward);
-        if (normal == null || length < 1.0E-3) {
-            return false;
+        if (length < 1.0E-3) {
+            return 0;
         }
         double yaw = Math.toRadians(player.getYRot());
         // Input in world terms: forward is (-sin, cos), left is (cos, sin). The wall lies opposite to its face normal.
         double moveX = forward * -Math.sin(yaw) + left * Math.cos(yaw);
         double moveZ = forward * Math.cos(yaw) + left * Math.sin(yaw);
-        double towardWall = (moveX * -normal.getStepX() + moveZ * -normal.getStepZ()) / length;
-        return towardWall < -LEAVE_ALIGNMENT;
+        return (moveX * -normal.getStepX() + moveZ * -normal.getStepZ()) / length;
     }
 }

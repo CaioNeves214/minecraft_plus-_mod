@@ -18,10 +18,10 @@ public record CoverActionPayload(Action action) implements CustomPacketPayload {
     public enum Action {
         /** Cover key: enter the nearest cover when out of it, move to the aimed cover when in it. Never leaves. */
         TOGGLE_COVER,
-        /** Start peeking (top on low cover, corner on tall walls). */
+        /** Aiming a ranged weapon: peek while it lasts (over the top on low cover, around the corner of a tall wall). */
         PEEK_START,
         PEEK_END,
-        /** Walk away from the wall: leave cover. Unlike the toggle it never enters one, so a late or repeated send is harmless. */
+        /** Walk away from the wall, peeking or not: leave cover. Unlike the toggle it never enters one, so a late or repeated send is harmless. */
         LEAVE_COVER;
 
         private static final IntFunction<Action> BY_ID =

@@ -1,6 +1,6 @@
 ---
 name: stealthcover-cover
-description: Use when changing or debugging the cover system of the stealthcover mod - CoverState/CoverManager, CoverScanner and CoverTrack, cover movement, the V/R keys and the Shift rule, C2S/S2C payloads, hitbox sizing, or the scanner GameTests.
+description: Use when changing or debugging the cover system of the stealthcover mod - CoverState/CoverManager, CoverScanner and CoverTrack, cover movement, the V key, aiming as the peek trigger and the Shift rule, C2S/S2C payloads, hitbox sizing, or the scanner GameTests.
 ---
 
 # Cover system

@@ -2,6 +2,8 @@ package io.github.caioneves214.stealthcover.client;
 
 import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.StealthCover;
+import io.github.caioneves214.stealthcover.cover.CoverState;
+import io.github.caioneves214.stealthcover.cover.CoverTrack;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -23,7 +25,13 @@ import org.joml.Vector3f;
  * Over-the-shoulder camera, switched on and off with a key and switched on by itself when the player enters
  * cover (and off again when the cover ends, unless the player chose the camera by hand). While on it is the
  * third-person back view, closer to the player and shifted to one side. In cover the shoulder is the one away from
- * the wall, so the wall never sits between the camera and the player. Off, the vanilla camera is untouched.
+ * the wall, so the wall never sits between the camera and the player; at the corner of a tall wall it is the one on the
+ * corner's side, and peeking around it slides the camera further out. Off, the vanilla camera is untouched.
+ *
+ * <p>The shoulder is a choice the camera keeps, not something worked out from where the mouse points: it is made when
+ * a wall is taken, when the player starts walking the other way along it (the shoulder of the side they walk to) and
+ * when a corner peek begins (the side they step out to). Turning the view never changes it, so the player can look
+ * around a corner with the mouse without the camera crossing over.
  *
  * <p>The distance goes through a NeoForge event; the lateral shift has no event, so
  * {@code mixin.CameraMixin} calls {@link #shifted} at the end of {@code Camera#setup}. Purely visual: it
@@ -33,13 +41,17 @@ public final class ShoulderCamera {
     /** Distance behind the player, blocks (vanilla third person is 4.0). */
     private static final double DISTANCE = 3.0;
     private static final double DISTANCE_IN_COVER = 2.6;
+    private static final double DISTANCE_AT_CORNER = 2.2;
     /** Sideways shift, blocks. */
     private static final double SHIFT = 0.75;
     private static final double SHIFT_IN_COVER = 0.9;
+    private static final double SHIFT_AT_CORNER = 1.1;
     /** Share of the remaining distance covered each tick when easing between sides and modes. */
     private static final float EASE = 0.2F;
-    /** Below this, the wall is ahead or behind the camera and the shoulder stays where it is. */
+    /** Below this, the direction asked about is ahead or behind the camera and the shoulder stays where it is. */
     private static final double SIDE_THRESHOLD = 0.35;
+    /** Ticks the player must walk the other way along the wall before the camera follows. */
+    private static final int WALK_TICKS = 3;
     /**
      * Half-size of the probe box for the sideways shift. Smaller than vanilla's 0.1: vanilla can leave the camera
      * 0.1 from a wall, and a bigger box would start inside it.
@@ -61,6 +73,17 @@ public final class ShoulderCamera {
     /** 0 outside cover, 1 in cover; eased. */
     private static float cover;
     private static float coverPrev;
+    /** 0 outside a corner peek, 1 stepped out; eased. */
+    private static float corner;
+    private static float cornerPrev;
+    /** The wall the shoulder was last chosen for; a different one (a new cover, a dash) chooses again. */
+    @Nullable
+    private static Direction shoulderWall;
+    /** Last direction walked along the wall (-1 or +1 on the track's axis, 0 none yet), and ticks spent walking against it. */
+    private static int walkDir;
+    private static int againstTicks;
+    /** Corner of the peek in progress (0 none), so the shoulder is chosen once when it begins. */
+    private static int peekingSide;
 
     private ShoulderCamera() {}
 
@@ -103,6 +126,9 @@ public final class ShoulderCamera {
         wasInCover = false;
         side = sidePrev = sideTarget = 1;
         cover = coverPrev = 0;
+        corner = cornerPrev = 0;
+        shoulderWall = null;
+        walkDir = againstTicks = peekingSide = 0;
     }
 
     private static void switchOff(Minecraft mc) {
@@ -125,6 +151,7 @@ public final class ShoulderCamera {
         }
         sidePrev = side;
         coverPrev = cover;
+        cornerPrev = corner;
         PlayerCoverData data = ModAttachments.cover(player);
         boolean inCover = data.state().isInCover();
         if (inCover != wasInCover) {
@@ -141,29 +168,85 @@ public final class ShoulderCamera {
             }
             wasInCover = inCover;
         }
-        Direction normal = data.wallNormal();
-        if (inCover && normal != null) {
-            // The wall lies opposite to its face normal; see on which side of the view it is.
-            double yaw = Math.toRadians(player.getYRot());
-            double wallX = -normal.getStepX();
-            double wallZ = -normal.getStepZ();
-            double wallToRight = wallX * -Math.cos(yaw) + wallZ * -Math.sin(yaw);
-            if (wallToRight > SIDE_THRESHOLD) {
-                sideTarget = -1;
-            } else if (wallToRight < -SIDE_THRESHOLD) {
-                sideTarget = 1;
-            }
+        if (inCover) {
+            chooseShoulder(player, data);
         } else {
+            shoulderWall = null;
+            walkDir = againstTicks = peekingSide = 0;
             sideTarget = 1;
         }
         side += (sideTarget - side) * EASE;
         cover += ((inCover ? 1 : 0) - cover) * EASE;
+        corner += ((data.peekSide() != 0 ? 1 : 0) - corner) * EASE;
+    }
+
+    /**
+     * Makes the three choices that move the shoulder (see the class comment); every other tick leaves it as it is.
+     * Where the view points only matters at the moment of the choice, to tell which side of the camera a direction is.
+     */
+    private static void chooseShoulder(LocalPlayer player, PlayerCoverData data) {
+        CoverTrack track = data.track();
+        Direction normal = data.wallNormal();
+        if (track == null || normal == null) {
+            return; // state forced by the debug command
+        }
+        // A new wall: the shoulder away from it, so it never sits between the camera and the player.
+        if (normal != shoulderWall) {
+            shoulderWall = normal;
+            walkDir = againstTicks = 0;
+            int away = sideOf(player, -normal.getStepX(), -normal.getStepZ());
+            if (away != 0) {
+                sideTarget = -away;
+            }
+        }
+        // A corner peek: out to the side the player steps to.
+        int peek = data.peekSide();
+        if (peek != peekingSide) {
+            peekingSide = peek;
+            int exit = peek == 0 ? 0 : sideOf(player, track.vec(peek, 0, 0));
+            if (exit != 0) {
+                sideTarget = exit;
+            }
+        }
+        // Walking along the wall (not stepping out of a corner or back from it): the side the player walks to.
+        Vec3 now = player.position();
+        Vec3 before = new Vec3(player.xo, player.yo, player.zo);
+        double moved = track.along(now) - track.along(before);
+        if (data.state() != CoverState.IN_COVER || track.isOutside(now) || track.isOutside(before)
+                || Math.abs(moved) < CoverBodyLock.MOVE_SPEED) {
+            againstTicks = 0;
+            return;
+        }
+        int dir = moved > 0 ? 1 : -1;
+        if (dir == walkDir) {
+            againstTicks = 0;
+        } else if (++againstTicks >= WALK_TICKS) {
+            walkDir = dir;
+            againstTicks = 0;
+            int toward = sideOf(player, track.vec(dir, 0, 0));
+            if (toward != 0) {
+                sideTarget = toward;
+            }
+        }
+    }
+
+    private static int sideOf(LocalPlayer player, Vec3 direction) {
+        return sideOf(player, direction.x, direction.z);
+    }
+
+    /** Which side of the view a horizontal direction is on: +1 right, -1 left, 0 when it is ahead or behind. */
+    private static int sideOf(LocalPlayer player, double x, double z) {
+        double yaw = Math.toRadians(player.getYRot());
+        double toRight = x * -Math.cos(yaw) + z * -Math.sin(yaw);
+        return toRight > SIDE_THRESHOLD ? 1 : toRight < -SIDE_THRESHOLD ? -1 : 0;
     }
 
     /** Detached camera distance: closer than vanilla while the mode is on. */
     public static void onDistance(CalculateDetachedCameraDistanceEvent event) {
         if (enabled && event.getCamera().getEntity() == Minecraft.getInstance().player) {
-            event.setDistance((float) Mth.lerp(cover, DISTANCE, DISTANCE_IN_COVER));
+            float t = Mth.clamp(event.getCamera().getPartialTickTime(), 0, 1);
+            event.setDistance((float) Mth.lerp(Mth.lerp(t, cornerPrev, corner),
+                    Mth.lerp(Mth.lerp(t, coverPrev, cover), DISTANCE, DISTANCE_IN_COVER), DISTANCE_AT_CORNER));
         }
     }
 
@@ -178,7 +261,8 @@ public final class ShoulderCamera {
             return camera;
         }
         float t = Mth.clamp(partialTick, 0, 1);
-        double amount = Mth.lerp(Mth.lerp(t, coverPrev, cover), SHIFT, SHIFT_IN_COVER) * Mth.lerp(t, sidePrev, side);
+        double amount = Mth.lerp(Mth.lerp(t, cornerPrev, corner),
+                Mth.lerp(Mth.lerp(t, coverPrev, cover), SHIFT, SHIFT_IN_COVER), SHIFT_AT_CORNER) * Mth.lerp(t, sidePrev, side);
         Vec3 delta = new Vec3(-left.x() * amount, -left.y() * amount, -left.z() * amount);
         double length = delta.length();
         if (length < 1.0E-4) {
