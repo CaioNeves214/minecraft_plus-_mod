@@ -56,6 +56,30 @@ public final class CoverScannerGameTests {
         helper.succeed();
     }
 
+    /** A closer wall at the player's back must not win over the one they are looking at. */
+    @GameTest(template = "empty")
+    public static void wallInFrontWinsOverACloserOneBehind(GameTestHelper helper) {
+        floor(helper);
+        wall(helper, 4, 7, 5, 1, Blocks.STONE); // in front, face at z=6, 2.7 blocks away
+        wall(helper, 4, 7, 10, 1, Blocks.STONE); // behind, face at z=10, 0.7 blocks away
+        CoverScanner.Spot spot = CoverScanner.findNearest(helper.getLevel(), at(helper, 5.5, 9.0), NORTH);
+        helper.assertTrue(spot != null, "no cover found");
+        helper.assertTrue(spot.normal() == Direction.SOUTH, "went to the wall behind: normal " + spot.normal());
+        helper.succeed();
+    }
+
+    /** With only a wall behind, out of arm's reach, nothing is chosen; at arm's reach it still is. */
+    @GameTest(template = "empty")
+    public static void wallBehindOnlyCountsWhenAlreadyAtIt(GameTestHelper helper) {
+        floor(helper);
+        wall(helper, 4, 7, 10, 1, Blocks.STONE); // face at z=10
+        CoverScanner.Spot far = CoverScanner.findNearest(helper.getLevel(), at(helper, 5.5, 7.5), NORTH);
+        helper.assertTrue(far == null, "picked a wall 2.5 blocks behind: " + far);
+        CoverScanner.Spot near = CoverScanner.findNearest(helper.getLevel(), at(helper, 5.5, 9.0), NORTH);
+        helper.assertTrue(near != null && near.normal() == Direction.NORTH, "wall at the back not found: " + near);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void fenceUsesItsRealShape(GameTestHelper helper) {
         floor(helper);

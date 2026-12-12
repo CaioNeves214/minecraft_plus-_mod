@@ -30,6 +30,14 @@ public final class CoverScanner {
     /** How far the edge-lock bounds are searched on each side. */
     private static final int MAX_EXTENT = 32;
     private static final double STEP_HEIGHT = 0.6;
+    /** A face whose stand point is at least this far ahead of the view (cosine, about 72 degrees) is "in front". */
+    private static final double FRONT_DOT = 0.3;
+    /** Below this cosine the face is behind the player. */
+    private static final double BEHIND_DOT = -0.3;
+    /** A face behind the player counts only when they are already at it (leaning on the wall, facing away). */
+    private static final double BEHIND_REACH = 1.0;
+    /** Added to the score of a face beside the view, so any face in front wins over it whatever the distance. */
+    private static final double BESIDE_PENALTY = 100;
 
     private CoverScanner() {}
 
@@ -48,7 +56,11 @@ public final class CoverScanner {
 
     // --- cover entry ---
 
-    /** The nearest reachable cover face within {@link #ENTRY_RADIUS}, or null. */
+    /**
+     * The cover face the player means within {@link #ENTRY_RADIUS}, or null: the nearest one in front of the view;
+     * if none, the nearest beside it; a face behind only when the player is already at it. A wall at their back must
+     * never win over (or replace) the one they are looking at.
+     */
     @Nullable
     public static Spot findNearest(Level level, Vec3 pos, float yaw) {
         Vec3 look = Vec3.directionFromRotation(0, yaw);
@@ -77,8 +89,12 @@ public final class CoverScanner {
                     double along = clampTo(column, alongX ? pos.x : pos.z);
                     Vec3 stand = alongX ? new Vec3(along, pos.y, line) : new Vec3(line, pos.y, along);
                     double distance = horizontalDistance(pos, stand);
-                    // Slight preference for the face the player is looking at.
-                    double score = distance + 0.25 * (look.x * normal.getStepX() + look.z * normal.getStepZ());
+                    double aim = distance < 1.0E-3 ? 1
+                            : (look.x * (stand.x - pos.x) + look.z * (stand.z - pos.z)) / distance;
+                    if (aim < BEHIND_DOT && distance > BEHIND_REACH) {
+                        continue; // behind the player and out of reach: not what they are looking at
+                    }
+                    double score = distance + (aim >= FRONT_DOT ? 0 : BESIDE_PENALTY);
                     if (distance <= ENTRY_RADIUS && score < bestScore
                             && standable(level, stand) && clearSegment(level, pos, stand)) {
                         best = column;

@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Debug:** `/stealthcover state <state>` and `/stealthcover info` (op 2).
 
 **Etapa 2 (cover mechanics) done:**
-- **Geometry:** `cover/CoverScanner` reads real collision shapes (wall ≥0.9 high; low cover if under the 1.27 peek eye). It runs only on entry, dash and column change, and returns a `cover/CoverTrack` (line + edge-lock bounds) that is cached and synced.
+- **Geometry:** `cover/CoverScanner` reads real collision shapes (wall ≥0.9 high; low cover if under the 1.27 peek eye). It runs only on entry, dash and column change, and returns a `cover/CoverTrack` (line + edge-lock bounds) that is cached and synced. On entry (`findNearest`) the face in front of the view always wins over a closer one; faces beside it only count when none is in front, and one behind only when the player is already at it (≤1 block), so V never sends the player backwards to a wall they are not looking at.
 - **Movement:** the client simulates it (`client/CoverClientMovement`, math in `cover/CoverMovementHandler`); the server decides every transition and corrects drift in `CoverManager#tick`.
 - **Keys:** V cover, R peek (hold), G dash (only from a corner; follows the horizontal aim), B over-the-shoulder camera (see Etapa 4).
 - **Leaving cover:** besides V, walking away from the wall leaves it (S facing the wall, W with the back to it; the input must point within ~26 degrees of straight away, so diagonals such as S+A don't leave). `client/CoverClientMovement` detects it on the rising edge of the press (a key already held on entry doesn't count) and sends the C2S intent `LEAVE_COVER`, which the server honours only in `IN_COVER` and which never enters cover, unlike `TOGGLE_COVER`.
