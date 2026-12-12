@@ -7,11 +7,12 @@ Entradas (em laço, como `cover_enter_slide` e `cover_dash`, que continuam sendo
 
 Transições (`cover_trans_*`, UMA vez, sem laço): cada uma vai da pose de uma situação à pose da outra, e o jogo
 (`CoverAnimations`) toca a transição e, ao fim, a animação de destino:
-- `land_low_<slide|dash>`, `land_wall_<slide|dash>_<lado>`: a chegada à cobertura; o corpo freia e assenta.
+- `land_low_<slide|dash>_<lado>`, `land_wall_<slide|dash>_<lado>`: a chegada à cobertura; o corpo freia e assenta.
 - `wall_to_crouch_<lado>`, `crouch_to_wall_<lado>`: o muro de 2 blocos vira 1 (o corpo agacha) e o contrário (levanta).
 - `corner_out_<saida>[_lh]`, `corner_in_<saida>[_lh]`: do perfil à mira pela quina e a volta.
-- `peek_rise`, `peek_drop`: subir do agachado para espiar por cima de um muro de 1 bloco e descer.
-- `exit_low`, `exit_wall_<lado>`: sair da cobertura (levantar-se, descolar-se do muro).
+- `aim_rise_<lado>[_lh]`, `aim_drop_<lado>[_lh]`: levantar do agachado já mirando por cima de um muro de 1 bloco, e
+  baixar. Têm coreografia própria (`aim_rise`, `aim_drop`), não são uma mistura simples.
+- `exit_low_<lado>`, `exit_wall_<lado>`: sair da cobertura (levantar-se, descolar-se do muro).
 
 Como são feitas: a pose de origem e a de destino são lidas dos JSONs (as aprovadas) ou geradas (`gerar_parede.py`) e
 misturadas parte por parte em `s` de 0 a 1. `s` não é linear: tem curva de ritmo, ultrapassa um pouco o destino e volta
@@ -52,8 +53,6 @@ CURVES = {
     "land": [(0, 0), (2, 0.50), (4, 1.10), (6, 0.97), (7, 1.0)],
     # Sair pela quina e voltar: o corpo vai e assenta, mais rápido.
     "step": [(0, 0), (1, 0.18), (3, 0.72), (5, 1.04), (6, 1.0)],
-    # Espiar por cima do muro: sobe com cuidado.
-    "peek": [(0, 0), (1, 0.12), (3, 0.62), (5, 1.04), (6, 1.0)],
     # Sair da cobertura: levanta e se solta do muro.
     "leave": [(0, 0), (1, -0.03), (3, 0.34), (6, 0.88), (8, 1.0)],
 }
@@ -133,6 +132,58 @@ def clip(source, target, curve, lag=ARM_LAG):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+# Levantar para atirar por cima do muro de 1 bloco, e baixar. Cada parte tem o seu tempo.
+
+RISE = {
+    "ticks": 12,
+    "body": [(0, 0), (2, -0.14), (5, 0.45), (8, 1), (10, 0.95), (12, 1)],      # encolhe, empurra o chão, assenta
+    "lean": [(0, 0), (2, 5), (5, 9), (8, 0), (12, 0)],                        # graus a mais para a frente: o impulso
+    "bow": [(0, 0), (3, 0.02), (6, 0.45), (9, 1.05), (11, 1)],                 # o arco vem de baixo, depois do corpo
+    "string": [(0, 0), (4, 0.02), (7, 0.45), (10, 1.04), (12, 1)],             # a mão da corda chega por último
+    "steps": ((1, 4.5), (4, 7.5)),                                                 # (de, até) do passo de cada pé
+}
+DROP_AIM = {
+    "ticks": 10,
+    "body": [(0, 0), (2, 0.10), (6, 1.07), (8, 1.01), (10, 1)],
+    "lean": [(0, 0), (3, 6), (6, 5), (8, -1), (10, 0)],
+    "bow": [(0, 0), (4, 0.75), (7, 1.04), (9, 1)],                             # o arco baixa antes do corpo
+    "string": [(0, 0), (3, 0.75), (6, 1.04), (8, 1)],
+    "steps": ((1, 4), (4, 7)),
+}
+STEP_LIFT = 1.6        # quanto o pé sobe no passo (px)
+STEP_KNEE = -10.0      # e quanto a perna vai à frente no meio dele (graus)
+
+
+def move(source, target, plan, first_leg, left_handed):
+    """De `source` a `target` com os tempos de `plan`; `first_leg` é a perna que dá o primeiro passo."""
+    bow = "left_arm" if left_handed else "right_arm"
+    frames, times = [], []
+    for k in range(plan["ticks"] + HOLD_TICKS + 1):
+        s = smooth(plan["body"], k)
+        frame = {}
+        for part in PARTS:
+            a, b = source[part], target[part]
+            turn = smooth(plan["bow" if part == bow else "string"], k) if part in ARMS else s
+            frame[part] = {"rotation": lerp(a["rotation"], b["rotation"], turn),
+                           "position": lerp(a["position"], b["position"], s)}
+        for part in LEGS:
+            start, end = plan["steps"][0 if part == first_leg else 1]
+            u = min(1.0, max(0.0, (k - start) / (end - start)))
+            glide, up = (1 - math.cos(math.pi * u)) / 2, math.sin(math.pi * u)
+            a, b = source[part], target[part]
+            rotation = lerp(a["rotation"], b["rotation"], glide)
+            rotation[0] += STEP_KNEE * up
+            frame[part] = rig.leg(rotation, hip=lerp(a["position"], b["position"], glide), lift=STEP_LIFT * up)
+        hip = rig.add(rig.add(rig.PIVOT["torso"], frame["torso"]["position"]),
+                      rig.rotate(frame["torso"]["rotation"], (0, -12, 0)))
+        frame = rig.turn_upper(frame, (smooth(plan["lean"], k), 0, 0), hip)
+        frames.append(frame)
+        times.append(gm.fmt_time(k * TICK))
+    return {"animation_length": round((plan["ticks"] + HOLD_TICKS) * TICK, 4), "loop": False,
+            "bones": gp.keyed(times, frames)}
+
+
+# ----------------------------------------------------------------------------------------------------------------------
 # Entradas para barricada alta (laços)
 
 # Derrapagem: o corpo freia de pé. O tronco vai um pouco para trás, uma perna firme à frente e a outra atrás, os braços
@@ -194,27 +245,32 @@ def build():
     wall_idle = {side: snapshot(walls[f"cover_wall_idle_{side}"]["bones"]) for side in ("left", "right")}
     corner = {(out, hand): snapshot(walls[f"cover_corner_aim_{out}{hand}"]["bones"])
               for out in ("outleft", "outright") for hand in ("", "_lh")}
-    low_idle, peek = from_json("cover_idle"), from_json("cover_peek")
+    low_idle = {side: snapshot(walls[f"cover_low_idle_{side}"]["bones"]) for side in ("left", "right")}
     slide, dash = from_json("cover_enter_slide"), from_json("cover_dash")
     wall_slide, wall_dash = snapshot(made["cover_enter_wall_slide"]["bones"]), snapshot(made["cover_enter_wall_dash"]["bones"])
 
     for name, source in (("slide", slide), ("dash", dash)):
-        made[f"cover_trans_land_low_{name}"] = clip(source, low_idle, "land")
+        for side in ("left", "right"):
+            made[f"cover_trans_land_low_{name}_{side}"] = clip(source, low_idle[side], "land")
     for name, source in (("slide", wall_slide), ("dash", wall_dash)):
         for side in ("left", "right"):
             made[f"cover_trans_land_wall_{name}_{side}"] = clip(source, wall_idle[side], "land")
     for side in ("left", "right"):
-        made[f"cover_trans_wall_to_crouch_{side}"] = clip(wall_idle[side], low_idle, "drop")
-        made[f"cover_trans_crouch_to_wall_{side}"] = clip(low_idle, wall_idle[side], "rise")
+        made[f"cover_trans_wall_to_crouch_{side}"] = clip(wall_idle[side], low_idle[side], "drop")
+        made[f"cover_trans_crouch_to_wall_{side}"] = clip(low_idle[side], wall_idle[side], "rise")
         made[f"cover_trans_exit_wall_{side}"] = clip(wall_idle[side], NEUTRAL, "leave")
+        made[f"cover_trans_exit_low_{side}"] = clip(low_idle[side], NEUTRAL, "leave")
+        outer, inner = ("left_leg", "right_leg") if side == "right" else ("right_leg", "left_leg")
+        for hand in ("", "_lh"):
+            aim = from_json("cover_aim_idle" + hand)
+            # O pé de fora abre o passo na subida; na descida é o da parede que volta primeiro.
+            made[f"cover_trans_aim_rise_{side}{hand}"] = move(low_idle[side], aim, RISE, outer, bool(hand))
+            made[f"cover_trans_aim_drop_{side}{hand}"] = move(aim, low_idle[side], DROP_AIM, inner, bool(hand))
     # Sair pela esquerda do corpo é o perfil `right`; o outro lado é o `left`.
     for out, side in (("outleft", "right"), ("outright", "left")):
         for hand in ("", "_lh"):
             made[f"cover_trans_corner_out_{out}{hand}"] = clip(wall_idle[side], corner[(out, hand)], "step", lag=1.0)
             made[f"cover_trans_corner_in_{out}{hand}"] = clip(corner[(out, hand)], wall_idle[side], "step", lag=1.0)
-    made["cover_trans_peek_rise"] = clip(low_idle, peek, "peek", lag=1.0)
-    made["cover_trans_peek_drop"] = clip(peek, low_idle, "peek", lag=1.0)
-    made["cover_trans_exit_low"] = clip(low_idle, NEUTRAL, "leave")
     return made
 
 
@@ -223,6 +279,10 @@ def main():
     for name, animation in made.items():
         gm.write_json(name, animation)
     print(len(made), "animações")
+    for path in gm.DIR.glob("cover_trans_*.json"):  # nomes que deixaram de existir
+        if path.stem not in made:
+            path.unlink()
+            print("removido", path.name)
     if "--bbmodel" in sys.argv:
         import json
         bb = json.loads(gm.BBMODEL.read_text(encoding="utf-8"))

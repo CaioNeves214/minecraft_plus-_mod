@@ -14,6 +14,7 @@ import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.StealthCover;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,7 +55,12 @@ final class CoverAnimations {
     /** Dropping into the crouch when the wall gets low, and rising when it gets tall: as long as the lock's fade. */
     private static final int DROP_TICKS = CoverBodyLock.LOCK_TICKS;
     private static final int RISE_TICKS = CoverBodyLock.LOCK_TICKS;
-    /** Stepping out to the corner and back, and rising to peek over a low wall. */
+    /** Getting up to aim over a low wall, ending in the aim itself, and back down. */
+    private static final int AIM_RISE_TICKS = 12;
+    private static final int AIM_DROP_TICKS = 10;
+    /** A player who walks while getting up goes on to the aiming step this many ticks early: only the arms still settle. */
+    private static final int AIM_RISE_TAIL = 4;
+    /** Stepping out to the corner and back. */
     private static final int STEP_TICKS = CoverBodyLock.CORNER_TICKS;
     /** Standing up and leaving the wall. */
     private static final int LEAVE_TICKS = CoverBodyLock.LOCK_TICKS;
@@ -68,6 +74,8 @@ final class CoverAnimations {
      * {@code cover_wall_walk} with the side the body faces ({@link CoverBodyLock#side}), {@code _left} or {@code _right}.
      */
     private static final String WALL_PREFIX = "cover_wall_";
+    /** The same against a 1-block wall: the approved crouch, side-on. */
+    private static final String LOW_PREFIX = "cover_low_";
     /**
      * Aiming around the corner of a tall wall: {@code _outleft} or {@code _outright} is the side the body leans out to
      * as seen by the player looking past the wall.
@@ -80,6 +88,7 @@ final class CoverAnimations {
      * walking at half speed), with {@code _lh} when the weapon arm is the left one.
      */
     private static final String AIM_PREFIX = "cover_aim_";
+    private static final String AIM_IDLE = AIM_PREFIX + "idle";
     private static final String LEFT_HANDED = "_lh";
     /** Ticks a bow takes to reach full draw. */
     private static final float DRAW_TICKS = 20;
@@ -107,6 +116,7 @@ final class CoverAnimations {
             "cover_aim_strafe_right", "cover_aim_strafe_back_left", "cover_aim_strafe_back_right",
             "cover_aim_idle_lh", "cover_aim_walk_lh", "cover_aim_walk_back_lh", "cover_aim_strafe_left_lh",
             "cover_aim_strafe_right_lh", "cover_aim_strafe_back_left_lh", "cover_aim_strafe_back_right_lh",
+            "cover_low_idle_left", "cover_low_idle_right", "cover_low_walk_left", "cover_low_walk_right",
             "cover_wall_idle_left", "cover_wall_idle_right", "cover_wall_walk_left", "cover_wall_walk_right",
             "cover_corner_aim_outleft", "cover_corner_aim_outright",
             "cover_corner_aim_outleft_lh", "cover_corner_aim_outright_lh");
@@ -116,8 +126,20 @@ final class CoverAnimations {
     /** A transition to play: its animation and how many ticks it lasts. */
     private record Clip(String name, int ticks) {}
 
-    /** The transition a player is showing: the animation that follows it, and the ticks left. */
-    private record Running(String target, int ticksLeft) {}
+    /** The transition a player is showing, the animation that follows it, and the ticks left. */
+    private record Running(Clip clip, String target, int ticksLeft) {}
+
+    /**
+     * Transitions that undo each other. Turning back halfway, the opposite one starts {@code settle} ticks minus the ones
+     * already played into itself, where the body is at about the same height (read from the curves of the script);
+     * from its beginning the body would first jump to the end of the one that was cut.
+     */
+    private record Opposite(String one, String other, int settle) {}
+
+    private static final List<Opposite> OPPOSITES = List.of(
+            new Opposite("aim_rise_", "aim_drop_", 9),
+            new Opposite("corner_out_", "corner_in_", 5),
+            new Opposite("wall_to_crouch_", "crouch_to_wall_", 6));
 
     /** Animation each player is currently showing ("" = none). */
     private static final Map<UUID, String> CURRENT = new HashMap<>();
@@ -217,12 +239,14 @@ final class CoverAnimations {
             } else if (draw > 0) {
                 DRAW.put(uuid, Math.max(0F, draw - 1F / RELEASE_TICKS)); // the string snaps back
             }
+            Running cut = null;
             Running running = RUNNING.get(uuid);
             if (running != null) {
                 if (stance(wanted) == stance(running.target())) {
                     // The transition ends in the pose of this situation: let it finish, then go on to what is wanted now.
-                    if (running.ticksLeft() > 1) {
-                        RUNNING.put(uuid, new Running(running.target(), running.ticksLeft() - 1));
+                    boolean walksOff = stance(wanted) == 3 && !wanted.startsWith(AIM_IDLE) && running.ticksLeft() <= AIM_RISE_TAIL;
+                    if (running.ticksLeft() > 1 && !walksOff) {
+                        RUNNING.put(uuid, new Running(running.clip(), running.target(), running.ticksLeft() - 1));
                     } else {
                         RUNNING.remove(uuid);
                         play(player, wanted);
@@ -232,6 +256,7 @@ final class CoverAnimations {
                 // The situation changed under it: act as if it had arrived, and go from there.
                 RUNNING.remove(uuid);
                 CURRENT.put(uuid, running.target());
+                cut = running;
             }
             if (wanted.equals(CURRENT.getOrDefault(uuid, ""))) {
                 PENDING.remove(uuid);
@@ -249,13 +274,28 @@ final class CoverAnimations {
                 }
             }
             PENDING.remove(uuid);
-            Clip clip = transition(current, wanted);
-            if (clip != null && play(player, clip.name())) {
-                RUNNING.put(uuid, new Running(wanted, clip.ticks()));
+            Clip clip = transition(current, wanted, CoverBodyLock.side(player) > 0 ? "right" : "left");
+            int start = clip == null || cut == null ? 0 : turnBack(cut, clip);
+            if (clip != null && play(player, clip.name(), start)) {
+                RUNNING.put(uuid, new Running(clip, wanted, clip.ticks() - start));
             } else {
                 play(player, wanted);
             }
         }
+    }
+
+    /** The tick to start {@code next} at after {@code cut} was interrupted: 0 unless it undoes it. */
+    private static int turnBack(Running cut, Clip next) {
+        for (Opposite pair : OPPOSITES) {
+            String one = TRANS_PREFIX + pair.one();
+            String other = TRANS_PREFIX + pair.other();
+            String was = cut.clip().name();
+            if (was.startsWith(one) && next.name().startsWith(other) || was.startsWith(other) && next.name().startsWith(one)) {
+                int played = cut.clip().ticks() - cut.ticksLeft();
+                return Mth.clamp(pair.settle() - played, 0, next.ticks() - 1);
+            }
+        }
+        return 0;
     }
 
     private static String wanted(AbstractClientPlayer player) {
@@ -265,13 +305,13 @@ final class CoverAnimations {
             case SLIDING_TO_COVER -> ModAttachments.cover(player).lowCover() ? "cover_enter_slide" : "cover_enter_wall_slide";
             case COVER_DASH -> ModAttachments.cover(player).lowCover() ? "cover_dash" : "cover_enter_wall_dash";
             case PEEKING -> ModAttachments.cover(player).peekSide() != 0 ? cornerAnimation(player) : aimAnimation(player);
-            case IN_COVER -> CoverBodyLock.hugsWall(player) ? wallGait(player) : gait(player);
+            case IN_COVER -> CoverBodyLock.hugsWall(player) ? wallGait(player) : gait(player, player.yBodyRot);
         };
     }
 
-    /** Standing or walking side-on to the wall, facing the side the player last walked to. */
+    /** Still or walking side-on to the wall, facing the side the player last walked to. */
     private static String wallGait(AbstractClientPlayer player) {
-        return WALL_PREFIX + (CoverBodyLock.walking(player) ? "walk" : "idle")
+        return (ModAttachments.cover(player).lowCover() ? LOW_PREFIX : WALL_PREFIX) + (CoverBodyLock.walking(player) ? "walk" : "idle")
                 + (CoverBodyLock.side(player) > 0 ? "_right" : "_left");
     }
 
@@ -281,8 +321,8 @@ final class CoverAnimations {
         if (arm == null) {
             return PEEK;
         }
-        // Same steps as in cover, "cover_walk" -> "cover_aim_walk".
-        String gait = gait(player).substring("cover_".length());
+        // Same steps as in cover, "cover_walk" -> "cover_aim_walk". Aiming, the body faces the view (CoverBodyLock).
+        String gait = gait(player, player.yHeadRot).substring("cover_".length());
         return AIM_PREFIX + gait + (arm == HumanoidArm.LEFT ? LEFT_HANDED : "");
     }
 
@@ -306,13 +346,13 @@ final class CoverAnimations {
         return player.getOffhandItem().getItem() instanceof ProjectileWeaponItem ? player.getMainArm().getOpposite() : null;
     }
 
-    /** Steps change within a family only (cover, aim, wall): going to or from a peek or an aim pose is immediate. */
+    /** Steps change within a family only (free crouch, aim, tall, low): going to or from a peek or an aim pose is immediate. */
     private static int family(String name) {
-        return name.equals(PEEK) ? 1 : isAim(name) ? 2 : isWall(name) ? 3 : 0;
+        return name.equals(PEEK) ? 1 : isAim(name) ? 2 : isWall(name) ? 3 : isLow(name) ? 4 : 0;
     }
 
     /**
-     * What the animation shows, for transitions: 0 none, 1 crouched in cover, 2 side-on to a tall wall, 3 peeking over
+     * What the animation shows, for transitions: 0 none, 1 crouched in cover (side-on or free), 2 side-on to a tall wall, 3 peeking over
      * the cover, 4 aiming around a corner, 5 arriving.
      */
     private static int stance(String name) {
@@ -336,9 +376,12 @@ final class CoverAnimations {
         return wallAnimation.endsWith("_left") ? "left" : "right";
     }
 
-    /** The transition from the situation of {@code from} to that of {@code to}, or null where a fade is enough. */
+    /**
+     * The transition from the situation of {@code from} to that of {@code to}, or null where a fade is enough.
+     * {@code side} is the one the body faces now, for the crouch.
+     */
     @Nullable
-    private static Clip transition(String from, String to) {
+    private static Clip transition(String from, String to, String side) {
         int a = stance(from);
         int b = stance(to);
         if (a == b) {
@@ -348,34 +391,44 @@ final class CoverAnimations {
             boolean slide = from.endsWith("slide");
             boolean wallEntry = from.contains("_wall_");
             if (b == 1 && !wallEntry) {
-                return new Clip(TRANS_PREFIX + "land_low_" + (slide ? "slide" : "dash"), LAND_TICKS);
+                return new Clip(TRANS_PREFIX + "land_low_" + (slide ? "slide_" : "dash_") + side, LAND_TICKS);
             }
             return b == 2 && wallEntry
                     ? new Clip(TRANS_PREFIX + "land_wall_" + (slide ? "slide_" : "dash_") + sideOf(to), LAND_TICKS) : null;
         }
         return switch (a * 10 + b) {
             // Already at the cover when V was pressed: there is no run to brake from, so settle as after a walk.
-            case 1 -> new Clip(TRANS_PREFIX + "land_low_dash", LAND_TICKS);
+            case 1 -> new Clip(TRANS_PREFIX + "land_low_dash_" + side, LAND_TICKS);
             case 2 -> new Clip(TRANS_PREFIX + "land_wall_dash_" + sideOf(to), LAND_TICKS);
-            case 10 -> new Clip(TRANS_PREFIX + "exit_low", LEAVE_TICKS);
+            case 10 -> new Clip(TRANS_PREFIX + "exit_low_" + side, LEAVE_TICKS);
             case 20 -> new Clip(TRANS_PREFIX + "exit_wall_" + sideOf(from), LEAVE_TICKS);
             case 12 -> new Clip(TRANS_PREFIX + "crouch_to_wall_" + sideOf(to), RISE_TICKS);
-            case 13 -> new Clip(TRANS_PREFIX + "peek_rise", STEP_TICKS);
+            case 13 -> aimClip("aim_rise_", to, side, AIM_RISE_TICKS);
             case 21 -> new Clip(TRANS_PREFIX + "wall_to_crouch_" + sideOf(from), DROP_TICKS);
             case 24 -> new Clip(TRANS_PREFIX + "corner_out_" + to.substring(CORNER_AIM_PREFIX.length()), STEP_TICKS);
-            case 31 -> new Clip(TRANS_PREFIX + "peek_drop", STEP_TICKS);
+            case 31 -> aimClip("aim_drop_", from, side, AIM_DROP_TICKS);
             case 42 -> new Clip(TRANS_PREFIX + "corner_in_" + from.substring(CORNER_AIM_PREFIX.length()), STEP_TICKS);
             default -> null;
         };
+    }
+
+    /** Between the crouch and {@code aim}; none for the bare peek (the weapon was just put away). */
+    @Nullable
+    private static Clip aimClip(String clip, String aim, String side, int ticks) {
+        return isAim(aim) ? new Clip(TRANS_PREFIX + clip + side + (aim.endsWith(LEFT_HANDED) ? LEFT_HANDED : ""), ticks) : null;
     }
 
     private static boolean isWall(String name) {
         return name.startsWith(WALL_PREFIX);
     }
 
-    /** From one side of the wall pose to the other; {@link CoverBodyLock} has already waited for the movement to settle. */
+    private static boolean isLow(String name) {
+        return name.startsWith(LOW_PREFIX);
+    }
+
+    /** From one side to the other against the wall; {@link CoverBodyLock} has already waited for the movement to settle. */
     private static boolean turnsAround(String from, String to) {
-        return isWall(from) && isWall(to) && from.endsWith("_left") != to.endsWith("_left");
+        return (isWall(from) || isLow(from)) && family(from) == family(to) && from.endsWith("_left") != to.endsWith("_left");
     }
 
     private static boolean isAim(String name) {
@@ -387,11 +440,10 @@ final class CoverAnimations {
     }
 
     /**
-     * Idle or one of the six steps, from the movement relative to the body: vanilla turns the body toward the
-     * view only within limits, so walking along a wall is usually forward or backward with some side to it.
+     * Idle or one of the six steps, from the movement relative to the way the body is drawn, {@code bodyYaw} degrees.
      */
-    private static String gait(AbstractClientPlayer player) {
-        double yaw = Math.toRadians(player.yBodyRot);
+    private static String gait(AbstractClientPlayer player, float bodyYaw) {
+        double yaw = Math.toRadians(bodyYaw);
         double dx = player.getX() - player.xo;
         double dz = player.getZ() - player.zo;
         double forward = -dx * Math.sin(yaw) + dz * Math.cos(yaw);
@@ -407,8 +459,12 @@ final class CoverAnimations {
         return step + (right > 0 ? "_right" : "_left");
     }
 
-    @SuppressWarnings("unchecked")
     private static boolean play(AbstractClientPlayer player, String name) {
+        return play(player, name, 0);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean play(AbstractClientPlayer player, String name, int startTick) {
         var layer = (ModifierLayer<PlayerAnimationController>) PlayerAnimationAccess.getPlayerAnimationLayer(player, LAYER);
         if (layer == null) {
             return false;
@@ -426,7 +482,7 @@ final class CoverAnimations {
             }
             // One controller per switch, so the outgoing animation keeps playing while the fade blends it out.
             var controller = new PlayerAnimationController(player, (self, data, setter) -> PlayState.STOP);
-            controller.triggerAnimation(id(name));
+            controller.triggerAnimation(id(name), startTick);
             layer.replaceAnimationWithFade(fade(CURRENT.getOrDefault(player.getUUID(), ""), name), controller);
         }
         StealthCover.LOGGER.debug("Cover animation for {}: {}", player.getScoreboardName(), name.isEmpty() ? "(none)" : name);
@@ -446,8 +502,8 @@ final class CoverAnimations {
         if (turnsAround(from, to)) {
             return AbstractFadeModifier.standardFadeIn(CoverBodyLock.TURN_TICKS, EasingType.EASE_IN_OUT_SINE);
         }
-        // Between the wall pose and the crouch (either way): the body drops or rises, slowly.
-        if (!from.isEmpty() && family(from) != family(to) && (isWall(from) || isWall(to))
+        // Between a side-on pose and the free crouch (a bow drawn where no peek is possible), as long as the lock takes.
+        if (!from.isEmpty() && family(from) != family(to) && (isWall(from) || isWall(to) || isLow(from) || isLow(to))
                 && !isPeek(from) && !isPeek(to)) {
             return AbstractFadeModifier.standardFadeIn(WALL_FADE_TICKS, EasingType.EASE_IN_OUT_SINE);
         }

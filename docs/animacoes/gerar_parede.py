@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera as poses de cobertura ALTA: `cover_wall_*` (de perfil para a parede) e `cover_corner_aim_*` (mira pela quina).
+"""Gera as poses de PERFIL para a parede, `cover_wall_*` (alta) e `cover_low_*` (1 bloco), e `cover_corner_aim_*` (quina).
 
 Tudo sai do `rig.py`, que gira tronco, cabeça e braços como UM grupo em torno do quadril: o ombro nunca descola.
 
@@ -8,6 +8,9 @@ parede fica à direita do corpo (o braço direito é o da parede). `_left` é o 
 `_outright` é o lado para onde o corpo sai, visto por quem olha para a parede (o inverso). `_lh` = arco na mão esquerda.
 
 - `cover_wall_idle_<lado>`: respirando, 2 s. `cover_wall_walk_<lado>`: andando para a frente ao longo da parede, 12 ticks.
+- `cover_low_idle_<lado>`, `cover_low_walk_<lado>`: o agachado APROVADO (`cover_idle`, `cover_walk`) posto de perfil:
+  tronco, cabeça e braços são os dele, só afastados da parede e com o braço desse lado recolhido. Andando, as pernas são
+  refeitas no mesmo estilo para o pé de apoio não patinar (o perfil fica sempre à vista da câmera).
 - `cover_corner_aim_<out>[_lh]`: corpo inclinado e deslocado para fora pelo quadril, pés plantados, braços na mira.
 
 No jogo o corpo de perfil é virado 75 graus pela trava (`CoverBodyLock`): o centro do jogador fica a 5,3 px da face da
@@ -54,6 +57,22 @@ ARM_SWING = 12.0       # balanço máximo dos braços (graus); o do lado da pare
 # Andando, o corpo está virado 75 graus: o caminho faz 15 graus com a frente dele, então o pé de apoio também recua de lado
 # (para longe da parede) no corpo, na mesma proporção. Sem isso ele patina de lado.
 LATERAL = math.sin(TRAVEL_OFF) / math.cos(TRAVEL_OFF)
+
+# --- agachado de perfil, muro de 1 bloco (valores de `_right`) ---
+LOW_AWAY = 3.2         # afastamento da parede (px)
+LOW_WALL_ARM_Z = 1.0   # abertura do braço do lado da parede (7 a 8 graus no agachado aprovado)
+# Parado, o corpo não é uma estátua de perfil: o peito abre um pouco para longe da parede, o tronco pende para ela, e os
+# dois oscilam devagar (4 s) por cima da respiração. A cabeça encolhe entre os ombros; para onde ela olha é do código
+# (`CoverBodyLock`, LOW_HEAD_*).
+LOW_TWIST, LOW_TWIST_SWAY = -7.0, 2.0   # graus de Y (negativo = para longe da parede)
+LOW_ROLL, LOW_ROLL_SWAY = -2.0, 1.0     # graus de Z (negativo = para a parede)
+LOW_IDLE_SECONDS = 4
+LOW_HIP = (0, 3.5, 1.6)                 # quadril do agachado aprovado: o ponto em torno do qual o tronco gira
+LOW_HEAD_TUCK = (0, -0.7, 0.7)          # a cabeça um pouco para baixo e para trás
+LOW_LEG_Z = 4.0        # o resto das pernas do `cover_walk`: abertura, topo à frente, centro do passo
+LOW_LEG_FORWARD = -5.0
+LOW_LEG_CENTRE = 18.0
+LOW_LIFT = 1.8         # o pé que avança sobe (px)
 
 # --- mira pela quina (valores de `_outleft`: o corpo sai para a esquerda, +X) ---
 AIM_DROP = 2.0         # centro dos braços estendidos em ~1,17 bloco, onde nasce a flecha
@@ -153,6 +172,72 @@ def wall_walk():
     return {"animation_length": round(ticks * 0.05, 4), "loop": True, "bones": keyed(times, frames)}
 
 
+def approved(name):
+    """Uma animação aprovada, lida do JSON do mod."""
+    import json
+    return json.loads((gm.DIR / f"{name}.json").read_text(encoding="utf-8"))["animations"][name]
+
+
+def low_upper(source):
+    """Os canais de uma animação agachada aprovada, com o corpo afastado da parede e o braço desse lado recolhido."""
+    bones = {}
+    for part, channels in source["bones"].items():
+        bones[part] = {}
+        for channel, keys in channels.items():
+            bones[part][channel] = {}
+            for time, value in keys.items():
+                x, y, z = value["vector"]
+                if channel == "position":
+                    x = round(x + LOW_AWAY, 2)
+                elif part == "right_arm":
+                    z = LOW_WALL_ARM_Z
+                bones[part][channel][time] = {"vector": [x, y, z]}
+    return bones
+
+
+def low_idle():
+    import verificar_poses as vp
+    source = approved("cover_idle")
+    bones = low_upper(source)
+    pivot = rig.add(LOW_HIP, (LOW_AWAY, 0, 0))
+    times, frames = [], []
+    for k in range(LOW_IDLE_SECONDS * 4 + 1):
+        time = k * 0.25
+        sway = math.sin(2 * math.pi * time / LOW_IDLE_SECONDS)
+        pose = {part: {channel: list(vp.sample(keys, time % source["animation_length"]))
+                       for channel, keys in channels.items()} for part, channels in bones.items()}
+        pose["head"]["position"] = list(rig.add(pose["head"]["position"], LOW_HEAD_TUCK))
+        times.append(gm.fmt_time(time))
+        frames.append(rig.turn_upper(pose, (0, LOW_TWIST + LOW_TWIST_SWAY * sway, LOW_ROLL + LOW_ROLL_SWAY * sway), pivot))
+    return {"animation_length": LOW_IDLE_SECONDS, "loop": True, "bones": keyed(times, frames)}
+
+
+def low_walk():
+    """O `cover_walk` de perfil. No aprovado o pé de apoio recua menos do que o jogador anda; aqui, o mesmo tanto."""
+    source = approved("cover_walk")
+    bones = low_upper(source)
+    centre = rig.rotate((LOW_LEG_CENTRE, 0, 0), (0, -rig.LEG, 0))[2]
+    times, frames = [], []
+    for k in range(WALK_TICKS + 1):
+        p = (k % WALK_TICKS) / WALK_TICKS
+
+        def foot(phase):
+            if phase < 0.5:  # avança (a perna direita começa atrás, como no aprovado)
+                u = phase / 0.5
+                return STEP / 2 - STEP * u, LOW_LIFT * math.sin(math.pi * u)
+            return -STEP / 2 + STEP * (phase - 0.5) / 0.5, 0.0
+
+        frame = {}
+        for part, phase, side in (("right_leg", p, -1), ("left_leg", (p + 0.5) % 1, 1)):
+            z, lift = foot(phase)
+            frame[part] = rig.leg((foot_z_to_angle(centre + z), 0, -side * LOW_LEG_Z),
+                                  hip=(LOW_AWAY + side * 0.15 + z * LATERAL, 0, LOW_LEG_FORWARD), lift=FLOOR + lift)
+        times.append(gm.fmt_time(k * 0.05))
+        frames.append(frame)
+    bones.update(keyed(times, frames))
+    return {"animation_length": source["animation_length"], "loop": True, "bones": bones}
+
+
 def corner_aim(left_handed):
     """Mira pela quina saindo para a ESQUERDA do corpo (`_outleft`). Mão direita = arco na direita (a de dentro, a crítica)."""
     times = ["0", "0.5", "1", "1.5", "2"]
@@ -177,6 +262,8 @@ def build():
     for side, mirror in (("right", False), ("left", True)):
         for name, animation in (("idle", wall_idle()), ("walk", wall_walk())):
             made[f"cover_wall_{name}_{side}"] = mirrored(animation) if mirror else animation
+        for name, animation in (("idle", low_idle()), ("walk", low_walk())):
+            made[f"cover_low_{name}_{side}"] = mirrored(animation) if mirror else animation
     # Sair pela esquerda com o arco na direita é o par (outleft, rh) e, espelhado, (outright, lh).
     right, left = corner_aim(False), corner_aim(True)
     made["cover_corner_aim_outleft"] = right
@@ -218,7 +305,7 @@ def main():
         import json
         bb = json.loads(gm.BBMODEL.read_text(encoding="utf-8"))
         group_ids = {g["name"]: g["uuid"] for g in bb["groups"]}
-        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_wall_", "cover_corner_"))]
+        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_wall_", "cover_low_", "cover_corner_"))]
         bb["animations"] += [gm.to_bbmodel(n, a, group_ids) for n, a in made.items()]
         gm.BBMODEL.write_text(json.dumps(bb, indent=1, separators=(",", ": "), ensure_ascii=False),
                               encoding="utf-8", newline="\n")

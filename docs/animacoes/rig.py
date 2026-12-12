@@ -98,6 +98,18 @@ def upper(lean=(0, 0, 0), hip=(0, 0, 0), right_arm=(0, 0, 0), left_arm=(0, 0, 0)
     return {part: {channel: rounded(v) for channel, v in channels.items()} for part, channels in parts.items()}
 
 
+def turn_upper(parts, extra, pivot):
+    """Gira tronco, cabeça e braços de uma pose pronta, como um grupo, mais `extra` graus em torno de `pivot` (px)."""
+    out = dict(parts)
+    for part in ("torso", "head", "right_arm", "left_arm"):
+        point = add(PIVOT[part], parts[part]["position"])
+        moved = add(pivot, rotate(extra, subtract(point, pivot)))
+        out[part] = {"position": rounded(subtract(moved, PIVOT[part]))}
+        if part != "head":  # a cabeça não tem rotação na animação
+            out[part]["rotation"] = rounded(compose(extra, parts[part]["rotation"]))
+    return out
+
+
 def leg(rotation, hip=(0, 0, 0), lift=None):
     """Uma perna presa ao quadril deslocado. Com `lift`, a altura é ajustada para a sola ficar `lift` px do chão.
 

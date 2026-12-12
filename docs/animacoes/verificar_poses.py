@@ -5,7 +5,7 @@ Monta a caixa de cada parte do corpo em cada keyframe e no meio do caminho entre
 confere. Não vê o item na mão nem armadura: isso só no jogo.
 
 Uso: python3 docs/animacoes/verificar_poses.py [--olhar GRAUS] [--detalhe] [nome ...]
-  nome       animação sem `.json` (padrão: as de parede alta, `cover_wall_*` e `cover_corner_*`)
+  nome       animação sem `.json` (padrão: as geradas: `cover_wall_*`, `cover_low_*`, `cover_corner_*`, `cover_trans_*`, `cover_enter_wall_*`)
   --olhar    nas quinas, quanto o jogador olha para fora (+) ou para dentro (-) da reta que passa pela parede
   --detalhe  mostra o instante e a parte do pior caso de cada medida
 
@@ -36,6 +36,7 @@ MAX_IN_WALL = 0.5
 MAX_IN_CORNER = 1.0
 MAX_SHOULDER = 0.75
 MAX_GAP = 1.0
+MAX_AIM_GAP = 1.1                          # a mira aprovada (`cover_aim_idle`) já tem 1,02 no quadril
 MAX_FLOOR = 0.5
 MAX_SLIP = 0.10
 MAX_LEG_OFFSET = 3.0                       # px do topo da perna ao centro da base do tronco (no plano do chão)
@@ -43,7 +44,7 @@ MAX_STANCE = 6.0                           # px entre os pés numa pose parada
 MAX_FOOT_SPEED = 3.0                       # px por tick que o pé de apoio pode andar numa transição
 MAX_LAND_FOOT_SPEED = 4.5                  # o mesmo, nas chegadas
 # A pose aprovada de deslize já afunda a sola no chão; a transição que parte dela herda isso.
-SOURCE_SINKS = {"cover_trans_land_low_slide"}
+SOURCE_SINKS = ("cover_trans_land_low_slide",)
 MAX_IDLE_SLIP = 0.5                        # px que um pé plantado pode andar numa pose parada
 
 PARTS = tuple(rig.PIVOT)
@@ -105,7 +106,7 @@ def sample(keys, time):
 def placement(name):
     """(tipo, lado): como a pose é posta no mundo. Lado +1 = direita de quem está de costas para a parede."""
     side = -1 if name.endswith("_left") else 1
-    if name.startswith(("cover_wall_idle_", "cover_wall_walk_")):
+    if name.startswith(("cover_wall_idle_", "cover_wall_walk_", "cover_low_")):
         return "perfil", side
     if name.startswith("cover_corner_"):
         return "quina", 1 if "_outleft" in name else -1  # de frente para a parede os lados trocam
@@ -145,7 +146,7 @@ def wall_depth(pose, kind, side, look):
 
 def walk_velocity(name):
     """Deslocamento do jogador por tick, nos eixos do corpo (esquerda, trás), ou None se não se aplica."""
-    if name.startswith("cover_wall_walk_"):
+    if name.startswith(("cover_wall_walk_", "cover_low_walk_")):
         side = -1 if name.endswith("_left") else 1
         off = math.radians((90 - BODY_ANGLE) * side)  # anda ao longo da parede, o corpo fica um pouco aberto
         return -WALK_SPEED * math.sin(off), -WALK_SPEED * math.cos(off)
@@ -222,7 +223,7 @@ def check(name, look):
     worst("ombro", MAX_SHOULDER, [
         (math.dist(p.point("torso", rig.subtract(rig.PIVOT[arm], rig.PIVOT["torso"])), p.parts[arm][1]),
          f"{arm} em {p.time:g}s") for p in poses for arm in ("right_arm", "left_arm")])
-    worst("quadril", MAX_GAP, [
+    worst("quadril", MAX_AIM_GAP if name.startswith("cover_trans_aim_") else MAX_GAP, [
         (min(p.distance(p.point(leg, v), "torso") for v in POINTS[leg] if v[1] >= -4), f"{leg} em {p.time:g}s")
         for p in poses for leg in LEGS])
     if kind == "quina":  # o passo do perfil é longo de propósito; na mira o corpo é uma coluna sobre os pés
@@ -237,7 +238,7 @@ def check(name, look):
         for p in poses])
     soles = [(p, leg, min(p.point(leg, s)[1] for s in SOLE)) for p in poses for leg in LEGS]
     worst("apoio no ar", MAX_FLOOR, [(min(h for q, _, h in soles if q is p), f"{p.time:g}s") for p in poses])
-    if name not in SOURCE_SINKS:
+    if not name.startswith(SOURCE_SINKS):
         worst("pe no chao", MAX_FLOOR, [(-h, f"{leg} em {p.time:g}s") for p, leg, h in soles])
     if name.startswith("cover_trans_"):
         # O pé de apoio (o mais baixo) não pode correr pelo chão: mede o quanto ele anda entre amostras.
