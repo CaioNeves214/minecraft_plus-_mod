@@ -7,5 +7,6 @@
   "message.stealthcover.no_cover": "No cover nearby",
   "message.stealthcover.no_dash_target": "No cover in that direction",
   "message.stealthcover.shoulder_on": "Over-the-shoulder camera: on",
-  "message.stealthcover.shoulder_off": "Over-the-shoulder camera: off"
+  "message.stealthcover.shoulder_off": "Over-the-shoulder camera: off",
+  "hud.stealthcover.cover": "Cover"
 }

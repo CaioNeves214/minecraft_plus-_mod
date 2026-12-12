@@ -1,0 +1,226 @@
+package io.github.caioneves214.stealthcover.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.caioneves214.stealthcover.ModAttachments;
+import io.github.caioneves214.stealthcover.StealthCover;
+import io.github.caioneves214.stealthcover.cover.CoverScanner;
+import io.github.caioneves214.stealthcover.cover.CoverState;
+import io.github.caioneves214.stealthcover.cover.CoverTrack;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+
+import javax.annotation.Nullable;
+
+/**
+ * While Shift is held outside cover, marks the cover V would take: one white outline around the whole wall and, just
+ * above it, a keycap with "Cover". The wall comes from {@link CoverScanner#findNearest}, the same call the server
+ * makes when V is pressed, so the marker is what the key will actually do.
+ *
+ * <p>Purely visual and client-only. The scan is a handful of block reads every few ticks, only while Shift is held.
+ * The keycap lives in the world (it is projected from a point above the wall), not fixed on the HUD.
+ */
+public final class CoverIndicator {
+    private static final ResourceLocation LAYER = ResourceLocation.fromNamespaceAndPath(StealthCover.MODID, "cover_indicator");
+    private static final ResourceLocation KEY_V = texture("key_v");
+    private static final ResourceLocation KEY_BLANK = texture("key_blank");
+    /** Ticks between scans while the key is held. */
+    private static final int SCAN_TICKS = 3;
+    /** How many blocks high the wall is read from the player's feet (a wall is at most this tall as cover). */
+    private static final int WALL_HEIGHT = 2;
+    private static final int KEY_SIZE = 16;
+    /** The keycap and label are drawn at this fraction of their natural size. */
+    private static final float SCALE = 0.75F;
+    /** The keycap floats this far above the top of the outline, blocks. */
+    private static final double LABEL_LIFT = 0.2;
+    /** Keeps the label this many GUI pixels inside the screen edges. */
+    private static final int MARGIN = 4;
+
+    /** The cover V would take, and the box around its blocks (world coordinates). */
+    @Nullable
+    private static CoverScanner.Spot target;
+    @Nullable
+    private static AABB wall;
+    private static int cooldown;
+
+    private CoverIndicator() {}
+
+    private static ResourceLocation texture(String name) {
+        return ResourceLocation.fromNamespaceAndPath(StealthCover.MODID, "textures/gui/" + name + ".png");
+    }
+
+    static void register(RegisterGuiLayersEvent event) {
+        event.registerAboveAll(LAYER, CoverIndicator::renderLabel);
+    }
+
+    static void reset() {
+        target = null;
+        wall = null;
+        cooldown = 0;
+    }
+
+    static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null || mc.screen != null || !player.isAlive() || player.isSpectator()
+                || !player.isShiftKeyDown() || !player.onGround() || ModAttachments.stateOf(player) != CoverState.NONE) {
+            reset();
+            return;
+        }
+        if (cooldown-- > 0) {
+            return;
+        }
+        cooldown = SCAN_TICKS;
+        target = CoverScanner.findNearest(mc.level, player.position(), player.getYRot());
+        wall = target == null ? null : wallBox(mc.level, target);
+    }
+
+    /**
+     * One box around every block of the wall the cover runs along (the track's own extent, which is also how far the
+     * player can strafe), from the bounds of their collision shapes. A wall of one height, the usual case, gets its
+     * exact outline; a stepped one gets the box around the steps.
+     */
+    @Nullable
+    private static AABB wallBox(Level level, CoverScanner.Spot spot) {
+        CoverTrack track = spot.track();
+        double step = spot.normal().getAxisDirection().getStep();
+        // The stand line sits 0.31 in front of the face; the wall's blocks are on the other side of the face.
+        int across = Mth.floor(track.line() - step * 0.31 - step * 0.5);
+        int from = Mth.floor(track.min() - 0.3 + 1.0E-4);
+        int to = Mth.floor(track.max() + 0.3 - 1.0E-4);
+        int y0 = Mth.floor(track.y() + 1.0E-4);
+        AABB box = null;
+        for (int along = from; along <= to; along++) {
+            for (int dy = 0; dy < WALL_HEIGHT; dy++) {
+                BlockPos pos = track.alongX() ? new BlockPos(along, y0 + dy, across) : new BlockPos(across, y0 + dy, along);
+                VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
+                if (shape.isEmpty()) {
+                    break;
+                }
+                AABB bounds = shape.bounds().move(pos);
+                box = box == null ? bounds : box.minmax(bounds);
+            }
+        }
+        return box;
+    }
+
+    // --- outline around the whole cover ---
+
+    static void onRenderLevel(RenderLevelStageEvent event) {
+        AABB box = wall;
+        Minecraft mc = Minecraft.getInstance();
+        if (box == null || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            return;
+        }
+        Vec3 camera = event.getCamera().getPosition();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        outline(event.getPoseStack().last(), lines, Shapes.create(box), -camera.x, -camera.y, -camera.z);
+        buffers.endBatch(RenderType.lines());
+    }
+
+    /** White edges of a shape, like the vanilla block outline (the vanilla helper is private). */
+    private static void outline(PoseStack.Pose pose, VertexConsumer lines, VoxelShape shape, double ox, double oy,
+                                double oz) {
+        shape.forAllEdges((x1, y1, z1, x2, y2, z2) -> {
+            float dx = (float) (x2 - x1);
+            float dy = (float) (y2 - y1);
+            float dz = (float) (z2 - z1);
+            float length = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+            dx /= length;
+            dy /= length;
+            dz /= length;
+            lines.addVertex(pose, (float) (x1 + ox), (float) (y1 + oy), (float) (z1 + oz))
+                    .setColor(1F, 1F, 1F, 1F).setNormal(pose, dx, dy, dz);
+            lines.addVertex(pose, (float) (x2 + ox), (float) (y2 + oy), (float) (z2 + oz))
+                    .setColor(1F, 1F, 1F, 1F).setNormal(pose, dx, dy, dz);
+        });
+    }
+
+    // --- keycap and label above the outline ---
+
+    private static void renderLabel(GuiGraphics graphics, DeltaTracker delta) {
+        Minecraft mc = Minecraft.getInstance();
+        CoverScanner.Spot spot = target;
+        AABB box = wall;
+        LocalPlayer player = mc.player;
+        if (spot == null || box == null || player == null || mc.options.hideGui) {
+            return;
+        }
+        double[] screen = AimReticle.project(mc, labelAnchor(player, spot, box, delta), graphics.guiWidth(),
+                graphics.guiHeight());
+        if (screen == null) {
+            return;
+        }
+        Font font = mc.font;
+        Component label = Component.translatable("hud.stealthcover.cover");
+        int gap = 3;
+        int width = Math.round((KEY_SIZE + gap + font.width(label)) * SCALE);
+        int height = Math.round(KEY_SIZE * SCALE);
+        // Bottom centre of the group on the anchor, kept inside the screen.
+        int x = Mth.clamp((int) Math.round(screen[0]) - width / 2, MARGIN, graphics.guiWidth() - MARGIN - width);
+        int y = Mth.clamp((int) Math.round(screen[1]) - height, MARGIN, graphics.guiHeight() - MARGIN - height);
+
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0);
+        graphics.pose().scale(SCALE, SCALE, 1F);
+        // The pixel art is the V key; if the player rebound the cover key, a blank cap carries the key's name.
+        boolean isV = CoverKeyMappings.COVER.getKey().getValue() == InputConstants.KEY_V;
+        graphics.blit(isV ? KEY_V : KEY_BLANK, 0, 0, 0, 0, KEY_SIZE, KEY_SIZE, KEY_SIZE, KEY_SIZE);
+        if (!isV) {
+            Component name = CoverKeyMappings.COVER.getTranslatedKeyMessage();
+            graphics.drawString(font, name, (KEY_SIZE - font.width(name)) / 2, (KEY_SIZE - font.lineHeight) / 2 + 1,
+                    0x373737, false);
+        }
+        graphics.drawString(font, label, KEY_SIZE + gap, (KEY_SIZE - font.lineHeight) / 2 + 1, 0xFFFFFF, true);
+        graphics.pose().popPose();
+    }
+
+    /**
+     * The point above the top of the outline where the keycap hangs: on the wall face, at the spot the player's view
+     * ray crosses it (or the player's own position along the wall when the ray doesn't), kept within the wall.
+     */
+    private static Vec3 labelAnchor(LocalPlayer player, CoverScanner.Spot spot, AABB box, DeltaTracker delta) {
+        CoverTrack track = spot.track();
+        float partialTick = delta.getGameTimeDeltaPartialTick(true);
+        Vec3 eye = player.getEyePosition(partialTick);
+        Vec3 look = player.getViewVector(partialTick);
+        Direction normal = spot.normal();
+        // The face the player stands in front of: the wall side the normal points to.
+        double face = switch (normal) {
+            case SOUTH -> box.maxZ;
+            case NORTH -> box.minZ;
+            case EAST -> box.maxX;
+            default -> box.minX;
+        };
+        double lookAcross = track.across(look);
+        double along = track.along(eye);
+        double t = lookAcross == 0 ? -1 : (face - track.across(eye)) / lookAcross;
+        if (t > 0) {
+            along = track.along(eye) + t * track.along(look);
+        }
+        double lo = track.alongX() ? box.minX : box.minZ;
+        double hi = track.alongX() ? box.maxX : box.maxZ;
+        along = Mth.clamp(along, lo + 0.3, Math.max(lo + 0.3, hi - 0.3));
+        return track.vec(along, box.maxY + LABEL_LIFT, face);
+    }
+}

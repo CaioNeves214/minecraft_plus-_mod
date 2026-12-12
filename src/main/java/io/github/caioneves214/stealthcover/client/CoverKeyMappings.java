@@ -1,6 +1,7 @@
 package io.github.caioneves214.stealthcover.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.caioneves214.stealthcover.ModAttachments;
 import io.github.caioneves214.stealthcover.network.CoverActionPayload;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -15,7 +16,7 @@ import org.lwjgl.glfw.GLFW;
  * the exception: it is purely local.
  */
 final class CoverKeyMappings {
-    private static final KeyMapping COVER = key("cover", GLFW.GLFW_KEY_V);
+    static final KeyMapping COVER = key("cover", GLFW.GLFW_KEY_V);
     private static final KeyMapping PEEK = key("peek", GLFW.GLFW_KEY_R);
     private static final KeyMapping DASH = key("dash", GLFW.GLFW_KEY_G);
     private static final KeyMapping CAMERA = key("shoulder_camera", GLFW.GLFW_KEY_B);
@@ -42,7 +43,11 @@ final class CoverKeyMappings {
             return;
         }
         while (COVER.consumeClick()) {
-            send(CoverActionPayload.Action.TOGGLE_COVER);
+            // Taking cover needs Shift held (the server enforces it too); leaving with V works without it.
+            if (ModAttachments.stateOf(Minecraft.getInstance().player).isInCover()
+                    || Minecraft.getInstance().player.isShiftKeyDown()) {
+                send(CoverActionPayload.Action.TOGGLE_COVER);
+            }
         }
         while (DASH.consumeClick()) {
             send(CoverActionPayload.Action.DASH);

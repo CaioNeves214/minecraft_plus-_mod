@@ -19,16 +19,20 @@ public final class StealthCoverClient {
         modEventBus.addListener(CoverKeyMappings::register);
         modEventBus.addListener(CoverAnimations::register);
         modEventBus.addListener(AimReticle::register);
+        modEventBus.addListener(CoverIndicator::register);
         NeoForge.EVENT_BUS.addListener(CoverKeyMappings::onClientTick);
         NeoForge.EVENT_BUS.addListener(CoverClientMovement::onMovementInput);
         NeoForge.EVENT_BUS.addListener(CoverAnimations::onClientTick);
         NeoForge.EVENT_BUS.addListener(ShoulderCamera::onClientTick);
         NeoForge.EVENT_BUS.addListener(ShoulderCamera::onDistance);
         NeoForge.EVENT_BUS.addListener(AimReticle::onFov);
+        NeoForge.EVENT_BUS.addListener(CoverIndicator::onClientTick);
+        NeoForge.EVENT_BUS.addListener(CoverIndicator::onRenderLevel);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             ClientPayloadHandler.clear();
             CoverAnimations.clear();
             ShoulderCamera.reset();
+            CoverIndicator.reset();
         });
         StealthCover.LOGGER.info("Stealth & Cover client loading");
     }

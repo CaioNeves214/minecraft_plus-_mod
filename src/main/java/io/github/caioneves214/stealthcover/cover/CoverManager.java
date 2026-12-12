@@ -63,7 +63,8 @@ public final class CoverManager {
     }
 
     private static void enterCover(ServerPlayer player, PlayerCoverData data) {
-        if (!canUseCover(player) || !player.onGround() || !takeScanSlot(player, data)) {
+        // Cover can only be taken while crouching (Shift held): the same condition that shows the indicator.
+        if (!player.isShiftKeyDown() || !canUseCover(player) || !player.onGround() || !takeScanSlot(player, data)) {
             return;
         }
         CoverScanner.Spot spot = CoverScanner.findNearest(player.level(), player.position(), player.getYRot());
