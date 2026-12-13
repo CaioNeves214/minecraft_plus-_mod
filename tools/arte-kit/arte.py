@@ -9,6 +9,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+if sys.argv[1:2] == ["hook"]:  # caminho rápido dos hooks: não importa o validador à toa
+    from artekit.hook import MODOS, principal
+    if len(sys.argv) == 3 and sys.argv[2] in MODOS:
+        sys.exit(principal(sys.argv[2]))
+    sys.exit(f"uso: arte.py hook {'|'.join(MODOS)}  (JSON do hook em stdin)")
+
 from artekit import calibrar as cal  # noqa: E402
 from artekit import decompor as dec  # noqa: E402
 from artekit import entrega as ent  # noqa: E402
@@ -137,6 +143,11 @@ def cmd_instalar(args):
     return 0
 
 
+def cmd_hook(args):
+    from artekit.hook import principal
+    return principal(args.modo)
+
+
 def montar_parser():
     p = argparse.ArgumentParser(prog="arte.py", description="Kit de direção de arte")
     p.add_argument("--config", default="arte/arte.toml", help="arte.toml (padrão: arte/arte.toml)")
@@ -187,6 +198,10 @@ def montar_parser():
     i.add_argument("--legado", metavar="MOTIVO", help="registra os PNGs que já existem como [[legado]] com este motivo")
     i.add_argument("--jar", help="jar de recursos vanilla para calibrar (padrão: caminhos.jar_vanilla)")
     i.set_defaults(func=cmd_instalar)
+
+    h = sub.add_parser("hook", help="adaptador dos hooks do Claude Code (JSON em stdin; sempre sai 0)")
+    h.add_argument("modo", choices=["pre", "pos", "parar"])
+    h.set_defaults(func=cmd_hook)
 
     k = sub.add_parser("calibrar", help="mede o vanilla e escreve vanilla.json")
     k.add_argument("--jar", help=f"jar de recursos (padrão: {PADRAO_JAR})")
