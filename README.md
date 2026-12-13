@@ -3,7 +3,7 @@
 Kit de direção de arte para mods de Minecraft: regras, validador, hooks e agentes que
 barram textura ou modelo fora do padrão. Só usa a biblioteca padrão do Python (3.11+).
 
-Estado: **F6 (regras 3D)**. Faltam os agentes.
+Estado: **F7 (agentes e documentação)**. Regras 2D e 3D, hooks, instalador e agentes prontos.
 
 Este repositório não pode citar nenhum mod específico. O que é de um mod (paletas, fichas,
 direção de arte, configuração) fica na pasta `arte/` do próprio mod.
@@ -143,3 +143,36 @@ ARTE_MOD_DIR=/caminho/do/mod python3 -m unittest      # inclui tabela vanilla, i
                                                       # (texturas e os 309 modelos)
 # ou ARTE_VANILLA_JAR=/caminho/do/client-extra.jar
 ```
+
+## Agentes e skill
+
+`instalar` também cria, sem sobrescrever, a partir de `modelos/agentes/` e `modelos/skill/`:
+
+- `.claude/agents/arte-produtor.md`: Sonnet; Read, Edit, Write, Bash; skill `<modid>-textures`. Produz 2D pela ficha, **sem Blockbench**.
+- `.claude/agents/arte-inspetor.md`: só `Read`. Recebe apenas a prancha `--cega` e responde JSON `{"destoa", "regiao", "motivo", "confianca"}`; o parecer só avisa.
+- `.claude/skills/<modid>-textures/SKILL.md`: o ciclo ler direção, ficha, `verificar`, `prancha`, inspetor, usuário, `promover`.
+
+`@MODID@` nos modelos vira o id do mod. Depois de instalar, ajuste a skill ao mod (inventário, lang, scripts antigos).
+
+## Instalar em outro mod
+
+```bash
+git remote add arte-kit <url-ou-caminho-do-repo-do-kit>        # uma vez
+git subtree add --prefix tools/arte-kit arte-kit main --squash
+python3 tools/arte-kit/arte.py instalar --modid meu_mod [--legado placeholder]
+python3 tools/arte-kit/arte.py verificar --tudo                # só C03 reclama, até o usuário aprovar
+python3 tools/arte-kit/arte.py aprovar direcao config          # com o sim do usuário
+```
+
+Depois ligue o `python3 -B tools/arte-kit/arte.py hook pre|pos|parar` em `.claude/settings.json` (PreToolUse,
+PostToolUse e Stop) e uma tarefa Gradle que rode `verificar --tudo` no `check`.
+
+## Atualizar
+
+Edite **só** no repositório do kit (testes: `python3 -m unittest`), faça commit e, no mod:
+
+```bash
+git subtree pull --prefix tools/arte-kit arte-kit main --squash
+```
+
+Arquivos já instalados (`arte/`, `.claude/`) não são tocados; compare com `modelos/` à mão se quiser as novidades.
