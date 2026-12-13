@@ -3,3 +3,4 @@
 [arquivos]
 "arte/DIRECAO.md" = "70f09ab59557987230d65b56fd8ad9dceca259f4286ba2c4f030800b4faa338d"
 "arte/arte.toml" = "56c1b6ef76b3e160debc854b442b2edf31906208a920d32bd1f80c0176cbaa67"
+"arte/paletas/ui_vanilla.toml" = "1fff0228f9ef23090aeb68a63ebf6b9e820853df3dbc2ff8bc7389405eb7ad27"

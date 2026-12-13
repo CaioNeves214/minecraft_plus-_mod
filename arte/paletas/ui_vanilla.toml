@@ -1,6 +1,11 @@
-# Família da interface no estilo vanilla: cinzas das teclas do toast `movement_keys`.
+# Família da interface no estilo vanilla. Todas as cores saem de texturas do próprio jogo.
 # NÃO APROVADA: o usuário ainda não aprovou esta paleta (`arte.py aprovar ui_vanilla`).
-resumo = "HUD e teclas: cinzas do vanilla (toast/movement_keys), do preto ao claro"
+resumo = "HUD e teclas: cinzas do toast/movement_keys; alerta (ouro) e perigo (redstone) para as setas de inimigo"
 
 [rampas]
+# toast/movement_keys, do preto ao claro
 cinza = ["#000000", "#555555", "#858585", "#a7a7a7", "#c9c9c9", "#dedede"]
+# item/gold_ingot: marrom-ouro escuro até amarelo-claro (seta amarela: desconfiado)
+alerta = ["#752802", "#b26411", "#dc9613", "#e9b115", "#fad64a", "#fdf55f"]
+# item/redstone (contorno), item/apple (sombra), item/red_dye (base e luz) (seta vermelha: viu o jogador)
+perigo = ["#410500", "#b4131e", "#d2443f", "#ef6d62"]
