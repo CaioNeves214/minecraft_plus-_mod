@@ -190,6 +190,21 @@ sourceSets.main.resources.srcDir generateModMetadata
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 neoForge.ideSyncTask generateModMetadata
 
+// The animations stay readable in src/; the copies that ship (and the ones runClient loads) lose the whitespace.
+tasks.named('processResources', ProcessResources) {
+    doLast {
+        new File(destinationDir, 'assets/stealthcover/player_animations').listFiles().each { file ->
+            file.setText(groovy.json.JsonOutput.toJson(new groovy.json.JsonSlurper().parse(file, 'UTF-8')), 'UTF-8')
+        }
+    }
+}
+
+// GameTests run from the class folder (runGameTestServer): players don't need them.
+tasks.named('jar', Jar) {
+    exclude('**/gametest/**', 'data/stealthcover/structure/**')
+    includeEmptyDirs = false
+}
+
 // Example configuration to allow publishing using the maven-publish plugin
 publishing {
     publications {

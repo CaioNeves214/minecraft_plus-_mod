@@ -30,6 +30,8 @@ nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35' 
 
 `runClient` streams a lot of log output. Run it in the background and read `run/logs/latest.log` with `awk`/`tail` instead of loading the stream into context. Other MDG run configs: `runServer` (`--nogui`) and `runData` (datagen into `src/generated/resources`).
 
+The published jar leaves out the GameTests (`gametest/` and `data/stealthcover/structure/`, excluded in the `jar` task); `runGameTestServer` runs them from the class folder.
+
 In game: `F3+B` shows hitboxes, `F3+T` reloads assets (animations), and `/debug` or the Spark profiler shows MSPT.
 
 ## Animations and packages (from "What is being built")
