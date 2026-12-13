@@ -33,8 +33,8 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import javax.annotation.Nullable;
 
 /**
- * While Shift is held outside cover, marks the cover V would take: one white outline around the whole wall and, just
- * above it, a keycap with "Cover". The wall comes from {@link CoverScanner#findNearest}, the same call the server
+ * While Shift is held outside cover, marks the cover V would take: one white outline that follows the wall's blocks and,
+ * just above it, a keycap with "Cover". The wall comes from {@link CoverScanner#findNearest}, the same call the server
  * makes when V is pressed, so the marker is what the key will actually do.
  *
  * <p>While already in cover (no Shift needed) it marks the other cover V would run to instead, from
@@ -59,11 +59,11 @@ public final class CoverIndicator {
     /** Keeps the label this many GUI pixels inside the screen edges. */
     private static final int MARGIN = 4;
 
-    /** The cover V would take, and the box around its blocks (world coordinates). */
+    /** The cover V would take, and its blocks merged into one shape (world coordinates). */
     @Nullable
     private static CoverScanner.Spot target;
     @Nullable
-    private static AABB wall;
+    private static VoxelShape wall;
     private static int cooldown;
 
     private CoverIndicator() {}
@@ -112,16 +112,16 @@ public final class CoverIndicator {
         } else {
             target = CoverScanner.findNearest(mc.level, player.position(), player.getYRot());
         }
-        wall = target == null ? null : wallBox(mc.level, target);
+        wall = target == null ? null : wallShape(mc.level, target);
     }
 
     /**
-     * One box around every block of the wall the cover runs along (the track's own extent, which is also how far the
-     * player can strafe), from the bounds of their collision shapes. A wall of one height, the usual case, gets its
-     * exact outline; a stepped one gets the box around the steps.
+     * The blocks of the wall the cover runs along (the track's own extent, which is also how far the player can
+     * strafe), merged from their collision shapes. The outline drawn from it follows steps and partial blocks, with no
+     * line between neighbours and none around empty space.
      */
     @Nullable
-    private static AABB wallBox(Level level, CoverScanner.Spot spot) {
+    private static VoxelShape wallShape(Level level, CoverScanner.Spot spot) {
         CoverTrack track = spot.track();
         double step = spot.normal().getAxisDirection().getStep();
         // The stand line sits 0.31 in front of the face; the wall's blocks are on the other side of the face.
@@ -129,7 +129,7 @@ public final class CoverIndicator {
         int from = Mth.floor(track.min() - 0.3 + 1.0E-4);
         int to = Mth.floor(track.max() + 0.3 - 1.0E-4);
         int y0 = Mth.floor(track.y() + 1.0E-4);
-        AABB box = null;
+        VoxelShape wall = Shapes.empty();
         for (int along = from; along <= to; along++) {
             for (int dy = 0; dy < WALL_HEIGHT; dy++) {
                 BlockPos pos = track.alongX() ? new BlockPos(along, y0 + dy, across) : new BlockPos(across, y0 + dy, along);
@@ -137,25 +137,24 @@ public final class CoverIndicator {
                 if (shape.isEmpty()) {
                     break;
                 }
-                AABB bounds = shape.bounds().move(pos);
-                box = box == null ? bounds : box.minmax(bounds);
+                wall = Shapes.or(wall, shape.move(pos.getX(), pos.getY(), pos.getZ()));
             }
         }
-        return box;
+        return wall.isEmpty() ? null : wall;
     }
 
     // --- outline around the whole cover ---
 
     static void onRenderLevel(RenderLevelStageEvent event) {
-        AABB box = wall;
+        VoxelShape shape = wall;
         Minecraft mc = Minecraft.getInstance();
-        if (box == null || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+        if (shape == null || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
             return;
         }
         Vec3 camera = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-        outline(event.getPoseStack().last(), lines, Shapes.create(box), -camera.x, -camera.y, -camera.z);
+        outline(event.getPoseStack().last(), lines, shape, -camera.x, -camera.y, -camera.z);
         buffers.endBatch(RenderType.lines());
     }
 
@@ -182,12 +181,12 @@ public final class CoverIndicator {
     private static void renderLabel(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         CoverScanner.Spot spot = target;
-        AABB box = wall;
+        VoxelShape shape = wall;
         LocalPlayer player = mc.player;
-        if (spot == null || box == null || player == null || mc.options.hideGui) {
+        if (spot == null || shape == null || player == null || mc.options.hideGui) {
             return;
         }
-        double[] screen = AimReticle.project(mc, labelAnchor(player, spot, box, delta), graphics.guiWidth(),
+        double[] screen = AimReticle.project(mc, labelAnchor(player, spot, shape, delta), graphics.guiWidth(),
                 graphics.guiHeight());
         if (screen == null) {
             return;
@@ -217,10 +216,11 @@ public final class CoverIndicator {
     }
 
     /**
-     * The point above the top of the outline where the keycap hangs: on the wall face, at the spot the player's view
+     * The point just above the wall's top where the keycap hangs: on the wall face, at the spot the player's view
      * ray crosses it (or the player's own position along the wall when the ray doesn't), kept within the wall.
      */
-    private static Vec3 labelAnchor(LocalPlayer player, CoverScanner.Spot spot, AABB box, DeltaTracker delta) {
+    private static Vec3 labelAnchor(LocalPlayer player, CoverScanner.Spot spot, VoxelShape wall, DeltaTracker delta) {
+        AABB box = wall.bounds();
         CoverTrack track = spot.track();
         float partialTick = delta.getGameTimeDeltaPartialTick(true);
         Vec3 eye = player.getEyePosition(partialTick);
@@ -242,6 +242,10 @@ public final class CoverIndicator {
         double lo = track.alongX() ? box.minX : box.minZ;
         double hi = track.alongX() ? box.maxX : box.maxZ;
         along = Mth.clamp(along, lo + 0.3, Math.max(lo + 0.3, hi - 0.3));
-        return track.vec(along, box.maxY + LABEL_LIFT, face);
+        // The top of the wall right there, which on a stepped wall is not the top of the whole wall. VoxelShape#max
+        // takes the other two axes in cycle order, so z then x; it is -infinity where a partial shape has a hole.
+        Vec3 inside = track.vec(along, 0, face - normal.getAxisDirection().getStep() * 0.05);
+        double top = wall.max(Direction.Axis.Y, inside.z, inside.x);
+        return track.vec(along, (Double.isInfinite(top) ? box.maxY : top) + LABEL_LIFT, face);
     }
 }
