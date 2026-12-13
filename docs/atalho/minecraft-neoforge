@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Abre o Minecraft NeoForge (runClient do projeto). Chamado por ~/.local/share/applications/minecraft-neoforge.desktop:
+# o comando fica aqui porque o Exec= de um .desktop não lida com aspas simples e o caminho tem espaço.
+projeto="/mnt/hd1t/Projetos/Minecraft Mod"
+log="${XDG_CACHE_HOME:-$HOME/.cache}/minecraft-neoforge.log"
+
+if ! cd "$projeto" 2>/dev/null; then
+    notify-send -a Minecraft -i minecraft "Minecraft não abriu" "Pasta não encontrada: $projeto (o HD está montado?)"
+    exit 1
+fi
+if ! nix-shell --run './gradlew runClient --console=plain' >"$log" 2>&1; then
+    notify-send -a Minecraft -i minecraft "Minecraft fechou com erro" "Detalhes em $log"
+    exit 1
+fi

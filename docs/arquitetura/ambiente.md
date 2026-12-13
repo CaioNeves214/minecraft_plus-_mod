@@ -30,6 +30,8 @@ nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35' 
 
 `runClient` streams a lot of log output. Run it in the background and read `run/logs/latest.log` with `awk`/`tail` instead of loading the stream into context. Other MDG run configs: `runServer` (`--nogui`) and `runData` (datagen into `src/generated/resources`).
 
+**App menu shortcut:** "Minecraft NeoForge" runs the same `runClient`, logging to `~/.cache/minecraft-neoforge.log`. The installed files are `~/.local/bin/minecraft-neoforge` and `~/.local/share/applications/minecraft-neoforge.desktop`; [docs/atalho/](docs/atalho/) keeps copies, so change both. The command is in a script because Quickshell's launcher does not honour single quotes in `Exec=` and split the path at its space. The icon (`minecraft.png` in `~/.local/share/icons/hicolor/<size>/apps/`) is the game's own, taken from the Gradle asset cache (`icons/icon_*.png` in `indexes/17.json`), and is not committed. The launcher only notices files added to or removed from the applications folder, not edits in place.
+
 In game: `F3+B` shows hitboxes, `F3+T` reloads assets (animations), and `/debug` or the Spark profiler shows MSPT.
 
 ## Animations and packages (from "What is being built")
