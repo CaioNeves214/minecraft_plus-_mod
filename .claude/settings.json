@@ -27,7 +27,47 @@
             "command": "INPUT=$(cat); TARGET=$(echo \"$INPUT\" | jq -r '.tool_input.file_path // .tool_input.path // \"\"'); if echo \"$TARGET\" | grep -Eq '(\\.gradle|build/decomp|build/tmp|net/minecraft|com/mojang|\\.cache)'; then echo 'BLOQUEADO PELO GUARDRAIL: Leitura direta de cache Gradle ou vanilla descompilado proibida para economizar tokens. Trabalhe apenas em src/ e docs/.' >&2; exit 2; fi"
           }
         ]
+      },
+      {
+        "matcher": "^(Bash|Write|Edit|mcp__blockbench__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/tools/arte-kit/arte.py\" hook pre",
+            "timeout": 20
+          }
+        ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|Write|Edit|mcp__blockbench__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/tools/arte-kit/arte.py\" hook pos",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$CLAUDE_PROJECT_DIR/tools/arte-kit/arte.py\" hook parar",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "ask": [
+      "Bash(*arte.py aprovar*)",
+      "Write(arte/aprovados.lock)",
+      "Edit(arte/aprovados.lock)"
     ]
   }
 }

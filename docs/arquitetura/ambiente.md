@@ -8,6 +8,8 @@ Decided: **NeoForge 1.21.1** (`neo_version` in `gradle.properties`), modid `stea
 
 Already configured: the guardrail hooks in [.claude/settings.json](.claude/settings.json), and `codebase-memory-mcp` v0.12.1 (installed in the user's nix profile and registered in [.mcp.json](.mcp.json), confined by `CBM_ALLOWED_ROOT` to this directory), with [.cbmignore](.cbmignore) limiting the index.
 
+Art hooks (`arte.py hook pre|pos|parar`, shell form with quotes, 20 s timeout) sit beside the guardrails: `pre` denies/asks for the Blockbench MCP tools listed in `arte/arte.toml` `[mcp]` and asks before `arte.py aprovar` or any write to `aprovados.lock`; `pos` compares a file snapshot (`build/arte/estado.json`) after Bash/Write/Edit/Blockbench calls and validates only what changed; `parar` blocks the end of a turn if this session left a blocking rule pending. Internal hook errors go to `build/arte/hook.log` and never block the session. Hook changes in `settings.json` need a session restart (or the `/hooks` review) to load.
+
 Environment: **NixOS** (nixpkgs 25.05: X11 libs are `xorg.libX11` etc.).
 - **JDK 21 exists only inside `nix-shell`.** Run every Gradle command through it. `org.gradle.java.installations.auto-download=false` stops foojay from fetching a generic dynamic JDK. Add new system dependencies to [shell.nix](shell.nix), never as downloaded binaries. It also exports the LWJGL native libs on `LD_LIBRARY_PATH` for `runClient`.
 - **The project drive `/mnt/hd1t` is NTFS (`fuseblk`)**, owned by root with every file at mode 777:
