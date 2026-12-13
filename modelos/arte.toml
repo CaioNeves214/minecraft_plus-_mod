@@ -8,6 +8,7 @@ id = "@MODID@"
 #   fichas = "arte/fichas"          paletas = "arte/paletas"      vanilla = "arte/vanilla.json"
 #   texturas = "src/main/resources/assets/<modid>/textures"       inventario = "docs/texturas/README.md"
 #   direcao = "arte/DIRECAO.md"     lock = "arte/aprovados.lock"  java = "src/main/java"
+#   modelos = "arte/modelos"        modelos_json = "src/main/resources/assets/<modid>/models"
 #   saida = "build/arte"            rascunho = "run/resourcepacks/arte-rascunho"
 #   jar_vanilla = "build/moddev/artifacts/*client-extra*.jar"
 [caminhos]
@@ -48,9 +49,15 @@ escalas = [1, 2, 3, 4]
 # Troca de severidade (A avisa, B bloqueia). O kit recusa B numa regra de pixel que reprove mais de 1% do vanilla.
 [severidade]
 
-# Modelos 3D que o validador ignora (ex.: rig só para animar). Lidos pelas regras M (F6).
+# Modelos 3D que o validador ignora (ex.: rig só para animar): caminhos a partir da raiz; `*` vale.
 [modelos]
 ignorar = []
+
+# Contrato de ossos: os ossos que o código procura, cada um com o pai ("" = raiz). O modelo de entidade diz
+# qual segue com `ossos = "<nome>"` em arte/modelos/<modelo>.toml. Ossos a mais são permitidos (M03).
+# [ossos.humanoide]
+# body = ""
+# head = "body"
 
 # Ferramentas do Blockbench MCP barradas ou com confirmação. Lidas pelo hook `pre` (F5).
 [mcp]

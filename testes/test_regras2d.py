@@ -52,7 +52,7 @@ class TestBase(ComMod):
 
     def test_toda_regra_do_catalogo_tem_teste_aqui(self):
         texto = Path(__file__).read_text(encoding="utf-8")
-        for regra in r2.CATALOGO:
+        for regra in (r for r in r2.CATALOGO if not r.startswith("M")):  # as M ficam em test_regras3d
             self.assertRegex(texto, rf"def test_{regra.lower()}_", regra)
 
 

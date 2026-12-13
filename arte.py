@@ -161,7 +161,7 @@ def montar_parser():
     c.set_defaults(func=cmd_compilar)
 
     v = sub.add_parser("verificar", help="aplica as regras; sai 1 se alguma bloquear")
-    v.add_argument("alvos", nargs="*", help="id ou caminho de ficha, família, PNG publicado, 'direcao' ou 'config'")
+    v.add_argument("alvos", nargs="*", help="id ou caminho de ficha, família, PNG publicado, modelo 3D, 'direcao' ou 'config'")
     v.add_argument("--tudo", action="store_true")
     v.add_argument("--perfil", help="trata o alvo como PNG solto deste perfil")
     v.add_argument("--familia", help="com --perfil: confere as cores contra esta paleta")

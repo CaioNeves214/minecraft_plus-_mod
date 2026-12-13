@@ -3,7 +3,7 @@
 Kit de direção de arte para mods de Minecraft: regras, validador, hooks e agentes que
 barram textura ou modelo fora do padrão. Só usa a biblioteca padrão do Python (3.11+).
 
-Estado: **F5 (hooks)**. Faltam as regras 3D e os agentes.
+Estado: **F6 (regras 3D)**. Faltam os agentes.
 
 Este repositório não pode citar nenhum mod específico. O que é de um mod (paletas, fichas,
 direção de arte, configuração) fica na pasta `arte/` do próprio mod.
@@ -25,6 +25,7 @@ python3 arte.py compilar FICHA --rascunho      # resource pack em run/resourcepa
 python3 arte.py verificar --tudo               # todas as regras; sai 1 se alguma bloquear
 python3 arte.py verificar item/exemplo         # só a ficha, a paleta dela e os PNGs que ela gera
 python3 arte.py verificar x.png --perfil item [--familia ferro]        # PNG solto, sem ficha
+python3 arte.py verificar arte/modelos/x.bbmodel                       # um modelo 3D (.bbmodel ou JSON do jogo)
 python3 arte.py prancha item/exemplo [--cega]  # folha de contato em build/arte/pranchas
 python3 arte.py aprovar direcao config ferro item/exemplo              # só com o sim do usuário
 python3 arte.py promover item/exemplo          # único caminho até textures/
@@ -59,6 +60,38 @@ repositório. `ERRO` é arquivo que nem dá para avaliar, e sempre bloqueia.
 - R03 não compara paletas que declaram o mesmo `bioma`.
 - Paleta nunca aprovada só avisa enquanto nenhum PNG publicado a usa.
 
+### Modelos 3D
+
+`verificar` lê os `.bbmodel` de `arte/modelos/` e os JSONs de `assets/<modid>/models/`. As regras **M** estão em
+`artekit/regras3d.py`; a leitura e as medidas, em `artekit/modelo3d.py`.
+
+| ID | Vale para | Regra |
+| :--- | :--- | :--- |
+| M01 | bloco, item | cubo dentro de -16..32, já com o inflate |
+| M02 | bloco, item | rotação em 0, ±22,5 ou ±45, num eixo só (limite do 1.21.1) |
+| M03 | entidade | nomes de osso únicos e válidos; hierarquia do contrato `[ossos.*]` |
+| M04 | todos | nenhuma malha (nem loader `:obj`) |
+| M05 | todos | 1 texel por unidade, pelo tamanho **real** da textura; folga de 12% (a cruz de planta vanilla) |
+| M06 | todos | faces no mesmo plano que se cobrem; em entidade, também UV sobreposto e `inflate` sem motivo |
+| M07 | bloco, item | até 9 cubos (p95 vanilla) |
+
+M01 a M04 bloqueiam; M05 a M07 avisam. Bloco é todo JSON e o formato `java_block` do Blockbench; o resto é
+entidade. Modelo vanilla de entidade vive no código, não no jar, por isso não há M07 para ela. Textura de fora
+do mod, ou ainda sem PNG, conta como 16 px na M05.
+
+A **ficha de modelo** é opcional: `arte/modelos/<caminho>.toml`, com o caminho do `.bbmodel` ou do JSON
+(`models/block/x.json` usa `arte/modelos/block/x.toml`).
+
+```toml
+ossos = "humanoide"                          # contrato [ossos.humanoide] do arte.toml, ou "livre"
+uv_compartilhado = [["perna_d", "perna_e"]]  # cubos que dividem o mesmo UV de propósito
+[inflate]
+chapeu = "camada externa da cabeça"          # cubo = motivo
+[[excecao]]                                  # só perdoa aviso
+regra = "M07"
+motivo = "..."
+```
+
 ### `arte.toml`
 
 ```toml
@@ -73,6 +106,11 @@ tamanho = [16, 16]               # de um quadro; sem o campo, qualquer tamanho
 alfa_parcial = false
 categoria_vanilla = "item"       # item, block, entity, gui_hud ou mob_effect
 # max_cores = 25                 # troca o p99 do vanilla na P06
+[modelos]
+ignorar = ["docs/rig.bbmodel"]   # caminhos a partir da raiz; `*` vale
+[ossos.humanoide]                # contrato de ossos: osso = pai ("" = raiz)
+body = ""
+head = "body"
 [[legado]]
 arquivo = "gui/velho.png"
 sha256 = "..."
@@ -102,5 +140,6 @@ todos os 8 vizinhos; `orfaos` é a fração de opacos. Contraste = máx − mín
 python3 -m unittest                                   # sintéticos; os do vanilla são pulados
 ARTE_MOD_DIR=/caminho/do/mod python3 -m unittest      # inclui tabela vanilla, ida e volta de 605 itens
                                                       # e a prova de que nenhuma regra barra o vanilla
+                                                      # (texturas e os 309 modelos)
 # ou ARTE_VANILLA_JAR=/caminho/do/client-extra.jar
 ```

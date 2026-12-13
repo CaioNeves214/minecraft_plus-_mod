@@ -68,7 +68,10 @@ def vanilla():
         "emenda": [],
     }
     bloco = dict(amostras, ocupacao=[1.0] * 100, emenda=[.8] * 94 + [1.7] + [2.5] * 5)
-    return {"categorias": {"item": {"n": 100, "amostras": amostras}, "block": {"n": 100, "amostras": bloco}}}
+    return {"categorias": {"item": {"n": 100, "amostras": amostras}, "block": {"n": 100, "amostras": bloco}},
+            "modelos": {"n": 100, "amostras": {                      # M07: p95 = 9; M06: p95 = 0
+                "cubos": [2] * 94 + [9] + [14] * 5, "estiramento": [1.0] * 90 + [2.0] * 10,
+                "coplanares": [0.0] * 95 + [64.0] * 5}}}
 
 
 def texto_ficha(grade=GEMA, fid="item/gema", perfil="item", familia="ferro", luz="topo-esquerda", extra="",
