@@ -1,0 +1,61 @@
+# Configuração de arte deste mod. É aprovada pelo usuário (`arte.py aprovar config`):
+# qualquer mudança aqui derruba a aprovação e o `verificar` passa a bloquear (C03).
+
+[mod]
+id = "@MODID@"
+
+# Caminhos relativos à raiz do mod. Só liste o que difere do padrão do kit:
+#   fichas = "arte/fichas"          paletas = "arte/paletas"      vanilla = "arte/vanilla.json"
+#   texturas = "src/main/resources/assets/<modid>/textures"       inventario = "docs/texturas/README.md"
+#   direcao = "arte/DIRECAO.md"     lock = "arte/aprovados.lock"  java = "src/main/java"
+#   saida = "build/arte"            rascunho = "run/resourcepacks/arte-rascunho"
+#   jar_vanilla = "build/moddev/artifacts/*client-extra*.jar"
+[caminhos]
+
+# Perfil = contrato de uma categoria de textura. `categoria_vanilla` escolhe as estatísticas de vanilla.json
+# que calibram P06 a P11. Alfa parcial só existe nos perfis que o declaram (P03).
+[perfis.item]
+tamanho = [16, 16]
+categoria_vanilla = "item"
+
+[perfis.bloco]
+tamanho = [16, 16]
+categoria_vanilla = "block"
+
+[perfis.bloco_translucido]
+tamanho = [16, 16]
+alfa_parcial = true
+categoria_vanilla = "block"
+
+[perfis.entidade]
+categoria_vanilla = "entity"
+
+[perfis.entidade_camada]
+alfa_parcial = true
+categoria_vanilla = "entity"
+
+[perfis.efeito]
+tamanho = [18, 18]
+categoria_vanilla = "mob_effect"
+
+[perfis.gui]
+categoria_vanilla = "gui_hud"
+
+# Escalas de GUI que o mod suporta (a prancha mostra a peça em cada uma).
+[gui]
+escalas = [1, 2, 3, 4]
+
+# Troca de severidade (A avisa, B bloqueia). O kit recusa B numa regra de pixel que reprove mais de 1% do vanilla.
+[severidade]
+
+# Modelos 3D que o validador ignora (ex.: rig só para animar). Lidos pelas regras M (F6).
+[modelos]
+ignorar = []
+
+# Ferramentas do Blockbench MCP barradas ou com confirmação. Lidas pelo hook `pre` (F5).
+[mcp]
+negar = ["risky_eval", "place_mesh", "create_sphere", "create_cylinder", "create_polyhedron"]
+confirmar = ["trigger_action", "emulate_clicks", "gradient_tool"]
+
+# PNGs que já existiam antes do kit. O SHA-256 trava o arquivo (C01); para trocar a arte, faça uma ficha.
+@LEGADO@
