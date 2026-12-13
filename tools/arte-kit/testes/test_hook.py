@@ -42,6 +42,34 @@ class Base(unittest.TestCase):
         return saida["hookSpecificOutput"]["additionalContext"]
 
 
+class TestModelo(Base):
+    ALVO = "modelo:arte/modelos/block/x.bbmodel"
+
+    def modelo(self, rotacao):
+        self.mod.escrever("arte/modelos/block/x.bbmodel", json.dumps({
+            "meta": {"model_format": "java_block"}, "textures": [],
+            "elements": [{"name": "a", "type": "cube", "from": [0, 0, 0], "to": [4, 4, 4],
+                          "rotation": [0, rotacao, 0], "faces": {}}]}))
+
+    def test_modelo_ruim_avisa_no_pos_e_segura_o_parar(self):
+        self.modelo(30)
+        texto = self.contexto(self.rodar("pos"))
+        self.assertIn(self.ALVO, texto)
+        self.assertIn("BLOQUEIA M02", texto)
+        self.assertEqual(self.rodar("parar")["decision"], "block")
+        self.modelo(45)
+        self.assertIn("corrigido", self.contexto(self.rodar("pos")))
+        self.assertIsNone(self.rodar("parar"))
+
+    def test_json_publicado_e_apagado(self):
+        rel = "src/main/resources/assets/exemplo/models/block/x.json"
+        self.mod.escrever(rel, "{ruim")
+        self.assertIn("BLOQUEIA ERRO", self.contexto(self.rodar("pos")))
+        (self.mod.raiz / rel).unlink()
+        self.rodar("pos")
+        self.assertIsNone(self.rodar("parar"))
+
+
 class TestPre(Base):
     def pre(self, nome, **entrada):
         return self.rodar("pre", tool_name=nome, tool_input=entrada)

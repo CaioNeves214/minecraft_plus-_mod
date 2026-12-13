@@ -3,13 +3,15 @@
 `promover` é o único caminho até `textures/` e recusa qualquer regra que bloqueia.
 """
 
+import fnmatch
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import medidas
+from . import medidas, modelo3d
 from . import regras2d as r2
-from .config import ConfigErro, carregar_ficha, carregar_paleta
+from . import regras3d as r3
+from .config import ConfigErro, FichaModelo, carregar_ficha, carregar_ficha_modelo, carregar_paleta
 from .estado import gravar_atomico, gravar_trava, ler_trava, sha_bytes, sha_saidas, sha_texto
 from .grade import compilar_ficha, mcmeta_texto
 from .png import PngErro, gravar_png, ler_png
@@ -58,10 +60,12 @@ class Projeto:
         except ValueError as e:
             raise ConfigErro(van.name, "(JSON)", f"{e}; rode `arte.py calibrar`") from e
         r2.conferir_severidades(cfg, self.vanilla)
-        self._limites = {}
+        r3.conferir_severidades(cfg, self.vanilla)
+        self._limites, self._limites3d = {}, None
         self._ler_paletas()
         self._ler_fichas()
         self._ler_texturas()
+        self.modelos = self._listar_modelos()
 
     def rel(self, caminho):
         caminho = Path(caminho)
@@ -130,6 +134,61 @@ class Projeto:
             except PngErro as e:
                 self._erro(f"textura:{nome}", self.rel(arq), ConfigErro(nome, "(PNG)", str(e)))
 
+    # ------------------------------------------------------------ modelos 3D
+
+    def _listar_modelos(self):
+        """'modelo:<caminho relativo>' -> arquivo, sem os ignorados."""
+        achados = {}
+        for chave, sufixo in (("modelos", ".bbmodel"), ("modelos_json", ".json")):
+            for arq in sorted(p for p in self.cfg.caminho(chave).rglob("*") if p.suffix.lower() == sufixo):
+                rel = self.rel(arq)
+                if not any(fnmatch.fnmatchcase(rel, i) for i in self.cfg.modelos_ignorados):
+                    achados[f"modelo:{rel}"] = arq
+        return achados
+
+    def _ficha_do_modelo(self, arq):
+        """Caminho da ficha: `arte/modelos/<mesmo caminho>.toml`, seja o modelo .bbmodel ou JSON do jogo."""
+        pasta = self.cfg.caminho("modelos_json" if arq.suffix.lower() == ".json" else "modelos")
+        return self.cfg.caminho("modelos") / arq.relative_to(pasta).with_suffix(".toml")
+
+    def _modelo_pai(self, mid):
+        """JSON de um modelo deste mod, para resolver `parent`; de fora do mod, None."""
+        ns, _, nome = mid.partition(":")
+        arq = self.cfg.caminho("modelos_json") / f"{nome}.json"
+        return modelo3d.ler_json(arq.read_text(encoding="utf-8")) if ns == self.cfg.modid and arq.is_file() else None
+
+    def _tamanho_textura(self, tid):
+        """(w, h) de um quadro: do PNG publicado ou, sem ele, do que a ficha compila."""
+        ns, _, nome = tid.partition(":")
+        if ns != self.cfg.modid:
+            return None
+        nome += ".png"
+        img = self.imagens.get(nome) or (self.saidas[nome][1].imagem if nome in self.saidas else None)
+        if img is None:
+            return None
+        quadro = medidas.quadros_quadrados(img)[0]
+        return (quadro.largura, quadro.altura)
+
+    def verificar_modelo(self, alvo):
+        arq = self.modelos[alvo]
+        local, caminho_ficha = self.rel(arq), self._ficha_do_modelo(arq)
+        ficha, out = FichaModelo(alvo), []
+        if caminho_ficha.is_file():
+            try:
+                ficha = carregar_ficha_modelo(caminho_ficha, alvo)
+            except ConfigErro as e:
+                out.append(achado(ERRO, alvo, f"{self.rel(caminho_ficha)} {e.campo}", e.motivo, "campo válido", "corrija o arquivo"))
+        try:
+            bruto = modelo3d.ler_json(arq.read_text(encoding="utf-8"))
+            modelo = (modelo3d.de_bbmodel(bruto) if arq.suffix.lower() == ".bbmodel"
+                      else modelo3d.de_json(bruto, self._modelo_pai, self._tamanho_textura))
+        except (modelo3d.ModeloErro, UnicodeDecodeError) as e:
+            return out + [r3.ilegivel(alvo, local, e)]
+        if self._limites3d is None:
+            self._limites3d = r3.Limites3D(self.vanilla)
+        achados = r3.regras_de_modelo(alvo, local, modelo, ficha, self.cfg.ossos, self._limites3d)
+        return out + r2.excecoes(ficha, self.rel(caminho_ficha), r2.aplicar_severidade(achados, self.cfg), self.cfg)
+
     def publicada(self, peca):
         return any(s.nome + ".png" in self.texturas and s.nome + ".png" not in self.cfg.legado for s in peca.saidas)
 
@@ -149,13 +208,29 @@ class Projeto:
             if caminho.is_relative_to(base) and caminho != base:
                 rel = caminho.relative_to(base)
                 return forma.format((rel.with_suffix("") if tirar else rel).as_posix())
-        if texto in self.pecas or texto in self.quebradas:
+        alvo = self._resolver_modelo(caminho)
+        if alvo:
+            return alvo
+        if texto in self.pecas or texto in self.quebradas or texto in self.modelos:
             return texto
         nome = texto.removeprefix("paleta:")
         if nome in self.paletas:
             return f"paleta:{nome}"
         raise EntregaErro(f"alvo desconhecido: '{texto}' (use o id ou o caminho da ficha, a família, "
-                          "'direcao' ou 'config')")
+                          "o caminho do modelo 3D, 'direcao' ou 'config')")
+
+    def _resolver_modelo(self, caminho):
+        """Alvo do modelo em `caminho` (que pode já ter sido apagado) ou dono da ficha de modelo; senão None."""
+        pasta, publicados = self.cfg.caminho("modelos"), self.cfg.caminho("modelos_json")
+        sufixo = caminho.suffix.lower()
+        if any(fnmatch.fnmatchcase(self.rel(caminho), i) for i in self.cfg.modelos_ignorados):
+            raise EntregaErro(f"'{self.rel(caminho)}' está em [modelos] ignorar do {self.cfg.arquivo}")
+        if caminho.is_relative_to(pasta) and sufixo == ".bbmodel" or caminho.is_relative_to(publicados) and sufixo == ".json":
+            return f"modelo:{self.rel(caminho)}"
+        if caminho.is_relative_to(pasta) and sufixo == ".toml":
+            donos = [a for a, arq in self.modelos.items() if self._ficha_do_modelo(arq) == caminho]
+            return donos[0] if donos else None
+        return None
 
     # ------------------------------------------------------------ verificação
 
@@ -279,6 +354,10 @@ class Projeto:
                 if a in self.pecas:
                     alvos.add(f"paleta:{self.pecas[a].ficha.familia}")
                     alvos |= {f"textura:{s.nome}.png" for s in self.pecas[a].saidas}
+            for a in list(alvos):  # a ficha de modelo vale para o .bbmodel e para o JSON exportado dele
+                if a in self.modelos:
+                    dono = self._ficha_do_modelo(self.modelos[a])
+                    alvos |= {o for o, arq in self.modelos.items() if self._ficha_do_modelo(arq) == dono}
         out = list(self.erros)
         soltos = []
         for nome, pal in self.paletas.items():
@@ -292,6 +371,9 @@ class Projeto:
                 out += self.verificar_peca(p)
                 if self.publicada(p):
                     out += self.c05_familia(p.ficha.familia, p.id, p.local)
+        for alvo in self.modelos:
+            if alvos is None or alvo in alvos:
+                out += self.verificar_modelo(alvo)
         if alvos is not None:
             out = [a for a in out if a.alvo in alvos]
         return sorted(out, key=lambda a: (not a.bloqueia, a.alvo, a.regra, a.local))
@@ -347,6 +429,8 @@ def aprovar(proj, texto):
         return f"aprovado: {rel}"
     if alvo.startswith("textura:"):
         raise EntregaErro("PNG não se aprova; aprove a ficha que o gera")
+    if alvo.startswith("modelo:"):
+        raise EntregaErro("modelo 3D não entra na trava; use `arte.py verificar`")
     ruins = [a for a in proj.verificar([alvo]) if a.bloqueia and a.alvo == alvo and a.regra not in ("C02", "C05")]
     if ruins:
         _recusar("aprovar", ruins)

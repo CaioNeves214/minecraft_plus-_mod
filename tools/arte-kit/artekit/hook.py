@@ -55,11 +55,11 @@ class Contexto:
             return Path(caminho).as_posix()
 
     def pastas(self):
-        """O que o instantâneo observa: arte/, as texturas e o inventário."""
+        """O que o instantâneo observa: arte/, as texturas, os modelos e o inventário."""
         if self.cfg is None:
             return ["arte"]
         cfg, pastas = self.cfg, {self.rel(self.cfg.origem.parent)}
-        for chave in ("texturas", "inventario"):
+        for chave in ("texturas", "modelos", "modelos_json", "inventario"):
             pastas.add(self.rel(cfg.caminho(chave)))
         return sorted(pastas)
 
@@ -147,7 +147,7 @@ def _validar(ctx, alvos):
 
 
 def _alvos_mudados(ctx, rels):
-    """{alvo: [arquivos]} dos arquivos mudados. Fora de ficha, paleta, direção, config e textura: ignora."""
+    """{alvo: [arquivos]} dos arquivos mudados. Fora de ficha, paleta, direção, config, textura e modelo: ignora."""
     from .entrega import EntregaErro, Projeto
     mapa, inteiros = {}, ctx.inteiros() if ctx.cfg else set()
     proj = None

@@ -250,15 +250,49 @@ def carregar_ficha(caminho):
     elif len(quadros) > 1 and animacao is None:
         raise ConfigErro(arq, "quadro", "vários quadros exigem [animacao] ou [direcoes]")
 
+    excecoes = _excecoes(arq, d)
+    return Ficha(fid, perfil, familia, uso, luz, ancoras, simbolos, quadros, desenho,
+                 animacao, variantes, direcoes, excecoes, arq)
+
+
+# ---------------------------------------------------------------- ficha de modelo 3D
+
+@dataclass
+class FichaModelo:
+    """O `.toml` opcional ao lado do modelo: o que a geometria sozinha não diz."""
+    id: str = ""
+    ossos: str = ""                                       # contrato [ossos.*] do arte.toml, ou "livre"
+    uv_compartilhado: list = field(default_factory=list)  # grupos de cubos que dividem o mesmo UV de propósito
+    inflate: dict = field(default_factory=dict)           # cubo -> motivo do inflate
+    excecoes: list = field(default_factory=list)
+
+
+def _excecoes(arq, d):
     excecoes = _tipo(arq, "excecao", d.get("excecao", []), list, "lista [[excecao]]")
     for i, e in enumerate(excecoes, 1):
         _tipo(arq, f"excecao[{i}]", e, dict, "tabela [[excecao]]")
         _obrigatorio(arq, e, "regra", str, "texto")
         if not _obrigatorio(arq, e, "motivo", str, "texto").strip():
             raise ConfigErro(arq, f"excecao[{i}].motivo", "diga o motivo")
+    return excecoes
 
-    return Ficha(fid, perfil, familia, uso, luz, ancoras, simbolos, quadros, desenho,
-                 animacao, variantes, direcoes, excecoes, arq)
+
+def carregar_ficha_modelo(caminho, alvo):
+    caminho = Path(caminho)
+    d, arq = carregar_toml(caminho), caminho.name
+    conhecidos = ("ossos", "uv_compartilhado", "inflate", "excecao")
+    for k in d:
+        if k not in conhecidos:
+            raise ConfigErro(arq, k, f"campo desconhecido; use {conhecidos}")
+    grupos = _tipo(arq, "uv_compartilhado", d.get("uv_compartilhado", []), list, "lista de grupos de cubos")
+    for i, g in enumerate(grupos, 1):
+        if not isinstance(g, list) or len(g) < 2 or not all(isinstance(n, str) for n in g):
+            raise ConfigErro(arq, f"uv_compartilhado[{i}]", "esperado lista com 2 ou mais nomes de cubo")
+    inflate = _tipo(arq, "inflate", d.get("inflate", {}), dict, "tabela [inflate]")
+    for nome, motivo in inflate.items():
+        if not _tipo(arq, f"inflate.{nome}", motivo, str, "texto").strip():
+            raise ConfigErro(arq, f"inflate.{nome}", "diga o motivo")
+    return FichaModelo(alvo, _tipo(arq, "ossos", d.get("ossos", ""), str, "texto"), grupos, inflate, _excecoes(arq, d))
 
 
 # ---------------------------------------------------------------- arte.toml
@@ -284,6 +318,8 @@ class Config:
     legado: dict = field(default_factory=dict)        # 'gui/x.png' -> sha256
     severidade: dict = field(default_factory=dict)    # regra -> 'A' ou 'B' (conferido em regras2d)
     gui_escalas: list = field(default_factory=lambda: [1, 2, 3, 4])
+    modelos_ignorados: list = field(default_factory=list)  # caminhos ou padrões glob, relativos à raiz
+    ossos: dict = field(default_factory=dict)         # contrato -> {osso: pai, "" na raiz}
 
     def caminho(self, chave):
         return self.raiz / self.caminhos[chave]
@@ -293,6 +329,8 @@ CAMINHOS_PADRAO = {
     "fichas": "arte/fichas",
     "paletas": "arte/paletas",
     "texturas": None,  # derivado do modid
+    "modelos": "arte/modelos",  # fontes .bbmodel e a ficha opcional de cada modelo
+    "modelos_json": None,       # derivado do modid: os JSONs que o jogo carrega
     "vanilla": "arte/vanilla.json",
     "saida": "build/arte",
     "direcao": "arte/DIRECAO.md",
@@ -313,6 +351,7 @@ def carregar_config(caminho):
                          "id", str, "texto")
     caminhos = dict(CAMINHOS_PADRAO)
     caminhos["texturas"] = f"src/main/resources/assets/{modid}/textures"
+    caminhos["modelos_json"] = f"src/main/resources/assets/{modid}/models"
     for k, v in _tipo(arq, "caminhos", d.get("caminhos", {}), dict, "tabela [caminhos]").items():
         if k not in caminhos:
             raise ConfigErro(arq, f"caminhos.{k}", f"chave desconhecida; use {sorted(caminhos)}")
@@ -347,5 +386,17 @@ def carregar_config(caminho):
     escalas = _tipo(arq, "gui.escalas", gui.get("escalas", [1, 2, 3, 4]), list, "lista de inteiros")
     if not escalas or not all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 8 for n in escalas):
         raise ConfigErro(arq, "gui.escalas", "esperado inteiros de 1 a 8")
+    modelos = _tipo(arq, "modelos", d.get("modelos", {}), dict, "tabela [modelos]")
+    ignorar = _tipo(arq, "modelos.ignorar", modelos.get("ignorar", []), list, "lista de caminhos")
+    if not all(isinstance(i, str) for i in ignorar):
+        raise ConfigErro(arq, "modelos.ignorar", "esperado lista de textos")
+    ossos = _tipo(arq, "ossos", d.get("ossos", {}), dict, "tabela [ossos.*]")
+    for nome, contrato in ossos.items():
+        _tipo(arq, f"ossos.{nome}", contrato, dict, "tabela osso = \"pai\"")
+        if nome == "livre" or not contrato:
+            raise ConfigErro(arq, f"ossos.{nome}", "'livre' é reservado" if contrato else "contrato sem nenhum osso")
+        for osso, pai in contrato.items():
+            if _tipo(arq, f"ossos.{nome}.{osso}", pai, str, "texto (\"\" = raiz)") and pai not in contrato:
+                raise ConfigErro(arq, f"ossos.{nome}.{osso}", f"o pai '{pai}' não está no contrato")
     raiz = caminho.parent.parent
-    return Config(raiz, modid, caminhos, perfis, d, arq, caminho, legado, severidade, escalas)
+    return Config(raiz, modid, caminhos, perfis, d, arq, caminho, legado, severidade, escalas, ignorar, ossos)

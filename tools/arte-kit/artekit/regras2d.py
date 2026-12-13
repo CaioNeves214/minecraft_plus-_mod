@@ -1,5 +1,7 @@
 """Regras 2D: P (pixels), R (paletas) e C (contrato do repositório). Cada uma devolve `Achado`s.
 
+O `CATALOGO` é o de todas as regras; as M (modelos 3D) estão em `regras3d.py`.
+
 Severidade: `B` bloqueia, `A` avisa. Regra estatística só bloqueia se reprovar no máximo 1% da
 categoria vanilla equivalente (`conferir_severidades`). P01 e P03 são contrato do perfil e
 ficam fora desse limite. Regra nova nasce `A`.
@@ -36,6 +38,13 @@ CATALOGO = {
     "R01": ("B", "rampa de 3 a 6 tons com luminância crescente"),
     "R02": ("A", "passos e matiz da rampa"),
     "R03": ("A", "famílias quase iguais"),
+    "M01": ("B", "cubo de bloco ou item dentro de -16..32"),
+    "M02": ("B", "rotação de bloco ou item em passos de 22,5, até 45, num eixo só"),
+    "M03": ("B", "nomes e hierarquia de ossos"),
+    "M04": ("B", "sem malha: só cubos e planos"),
+    "M05": ("A", "densidade de 1 texel por unidade de modelo"),
+    "M06": ("A", "faces coplanares, UV sobreposto e inflate sem motivo"),
+    "M07": ("A", "número de cubos"),
 }
 ERRO = "ERRO"  # arquivo que nem dá para avaliar; sempre bloqueia
 
