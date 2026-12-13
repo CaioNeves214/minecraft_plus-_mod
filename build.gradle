@@ -211,12 +211,13 @@ tasks.named('jar', Jar) {
 def artMarker = layout.buildDirectory.file('verificar/arte.ok')
 def verifyArt = tasks.register('verificarArte', Exec) {
     group = 'verification'
-    description = 'Runs the art kit rules (arte.py verificar --tudo) over the textures and arte/.'
+    description = 'Runs the art kit rules (arte.py verificar --tudo) over the textures, the models and arte/.'
     workingDir = projectDir
     commandLine 'python3', '-B', 'tools/arte-kit/arte.py', 'verificar', '--tudo'
     inputs.dir('arte')
     inputs.dir('tools/arte-kit')
     inputs.dir('src/main/resources/assets/stealthcover/textures')
+    inputs.files(fileTree('src/main/resources/assets/stealthcover/models'))   // may not exist yet
     inputs.dir('src/main/java')           // rule C reads the sprite constants in the HUD code
     inputs.file('docs/texturas/README.md')   // texture inventory
     outputs.file(artMarker)
