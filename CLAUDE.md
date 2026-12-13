@@ -16,7 +16,7 @@ Detail is in [docs/arquitetura/](docs/arquitetura/README.md); project skills in 
 | mob perception, `StealthMode`, `VisionSensor`, `SuspicionTracker` | `stealthcover-stealth` | [stealth.md](docs/arquitetura/stealth.md) |
 | player animations, Blockbench, PAL, `cover_*.json` | `stealthcover-animations` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md), [docs/animacoes/](docs/animacoes/README.md) |
 | shoulder camera, reticle, cover indicator, enemy direction ring (`SuspicionHud`) | `stealthcover-camera-hud` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md) |
-| any texture or sprite | `stealthcover-textures` | [docs/texturas/](docs/texturas/README.md) |
+| any texture, sprite or 3D model (art kit `tools/arte-kit/`, config and sheets in `arte/`) | `stealthcover-textures` | [arte/DIRECAO.md](arte/DIRECAO.md), [docs/arte/PLANO.md](docs/arte/PLANO.md), [docs/texturas/](docs/texturas/README.md) |
 | NixOS, JDK, NTFS, dependencies, tooling | (none) | [ambiente.md](docs/arquitetura/ambiente.md) |
 
 ## Environment essentials
@@ -33,6 +33,7 @@ nix-shell --run './gradlew compileJava --console=plain --quiet 2>&1 | tail -n 35
 nix-shell --run './gradlew build --console=plain 2>&1 | tail -n 35'                 # full build
 nix-shell --run './gradlew runClient'                                                # test client (run in background, read run/logs/latest.log with awk/tail)
 nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35'     # headless GameTests
+python3 -B tools/arte-kit/arte.py verificar --tudo                                   # art rules (also Gradle `check`)
 ```
 
 In game: F3+B hitboxes, F3+T reload assets, `/stealthcover state|info|suspicion` debug.
@@ -55,7 +56,7 @@ In game: F3+B hitboxes, F3+T reload assets, `/stealthcover state|info|suspicion`
    - **MSPT:** never scan blocks around the player every tick (scan on entry, edge transition or dash, then cache the wall). Never run the mob multi-point raycast every tick: every 3–5 ticks with early exits (distance → FOV cone → head/torso/feet raycast).
    - **Real geometry:** use `BlockState#getCollisionShape` to tell low cover from tall walls; never assume a full cube.
    - Start from the clean MDK; never fork big mods; Mojmap + ParchmentMC.
-5. **Textures and sprites:** all of them live in `src/main/resources/assets/stealthcover/textures/<category>/`, nowhere else (an art-review agent will restyle them later). Art specs are not defined yet: don't invent any. Use the `stealthcover-textures` skill when adding or changing one.
+5. **Textures and sprites:** all of them live in `src/main/resources/assets/stealthcover/textures/<category>/`, nowhere else, and only get there through `tools/arte-kit/arte.py promover` (sheet in `arte/fichas/` → verify → contact sheet → user approval). Art rules are in [arte/DIRECAO.md](arte/DIRECAO.md); never invent colours, sizes or style. Use the `stealthcover-textures` skill when adding or changing one.
 
 ## Delivery contract (every task ends with exactly this)
 

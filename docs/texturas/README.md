@@ -24,17 +24,17 @@ Crie a subpasta só quando houver a primeira textura dela.
 
 ## Regras artísticas
 
-**Ainda não definidas.** O projeto está na fase de MVP: as texturas atuais são provisórias, feitas só para o
-mecanismo funcionar. As especificações e regras artísticas (estilo, paleta, tamanhos, etc.) serão definidas depois, e
-um agente de IA revisará e repaginará todas as texturas desta pasta com base nelas. Até lá, não há norma de estilo a
-seguir; só estas exigências práticas do Minecraft:
+Estão em [`arte/DIRECAO.md`](../../arte/DIRECAO.md) (normativas, com ID por regra) e são aplicadas pelo kit em
+`tools/arte-kit/` (`python3 -B tools/arte-kit/arte.py verificar --tudo`). Textura nova nasce de uma ficha em
+`arte/fichas/` e só chega a esta pasta por `arte.py promover`; o ciclo está na skill `stealthcover-textures` e o plano
+em [`docs/arte/PLANO.md`](../arte/PLANO.md). Exigências práticas do Minecraft que o kit também confere (P01):
 
 - Formato PNG.
-- Nome do arquivo em minúsculas, sem espaços nem `:` (o Minecraft exige para os identificadores de recurso).
+- Nome do arquivo em minúsculas, sem espaços nem `:`.
 
 ## Inventário
 
-Cada textura nova ganha uma linha aqui. `python3 docs/texturas/verificar.py` confere se o inventário bate com os
+Cada textura nova ganha uma linha aqui. `python3 docs/texturas/verificar.py` (atalho para a regra C04 do kit) confere se o inventário bate com os
 arquivos da pasta (falha se existir PNG sem linha, ou linha sem PNG).
 
 | Arquivo (dentro de `textures/`) | Tamanho | Usada em | Como é gerada |
