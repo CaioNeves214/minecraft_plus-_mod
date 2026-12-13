@@ -5,6 +5,7 @@ import io.github.caioneves214.stealthcover.StealthCover;
 import io.github.caioneves214.stealthcover.cover.CoverManager;
 import io.github.caioneves214.stealthcover.cover.CoverScanner;
 import io.github.caioneves214.stealthcover.cover.CoverState;
+import io.github.caioneves214.stealthcover.stealth.StealthMode;
 import io.github.caioneves214.stealthcover.stealth.SuspicionTracker;
 import io.github.caioneves214.stealthcover.stealth.VisionSensor;
 import java.util.List;
@@ -76,6 +77,7 @@ public final class VisionGameTests {
     public static void targetOnlyAfterFullDetectionAndForgottenAfterHiding(GameTestHelper helper) {
         floor(helper);
         Player player = player(helper, 5.5, 8.5);
+        player.setShiftKeyDown(true);
         Zombie zombie = zombie(helper, 5.5, 2.5, SOUTH);
         zombie.setTarget(player);
         helper.assertTrue(zombie.getTarget() == null, "vanilla targeting must be refused");
@@ -103,10 +105,106 @@ public final class VisionGameTests {
     public static void attackingGivesThePlayerAway(GameTestHelper helper) {
         floor(helper);
         Player player = player(helper, 5.5, 8.5);
+        player.setShiftKeyDown(true);
         Zombie zombie = zombie(helper, 5.5, 2.5, NORTH);
         zombie.hurt(helper.getLevel().damageSources().playerAttack(player), 1);
         zombie.setTarget(player);
         helper.assertTrue(zombie.getTarget() == player, "the attacker must be targetable");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void outsideStealthTargetingIsVanilla(GameTestHelper helper) {
+        floor(helper);
+        Player player = player(helper, 5.5, 8.5);
+        Zombie zombie = zombie(helper, 5.5, 2.5, NORTH);
+        zombie.setTarget(player);
+        helper.assertTrue(zombie.getTarget() == player, "vanilla targeting must be accepted");
+        evaluate(zombie, player, 20);
+        helper.assertTrue(zombie.getTarget() == player, "the sensor must leave the target alone");
+        helper.assertTrue(suspicion(zombie, player) == null, "and keep no suspicion");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void enteringStealthKeepsTheChase(GameTestHelper helper) {
+        floor(helper);
+        Player player = player(helper, 5.5, 8.5);
+        Zombie zombie = zombie(helper, 5.5, 2.5, SOUTH);
+        zombie.setTarget(player);
+        player.setShiftKeyDown(true);
+        evaluate(zombie, player, 1);
+        expectEngaged(helper, zombie, player);
+
+        wall(helper, 3, 8, 6, 3);
+        evaluate(zombie, player, 15);
+        helper.assertTrue(zombie.getTarget() == null, "hiding must end the chase");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void enteringStealthUnseenStillStartsEngaged(GameTestHelper helper) {
+        floor(helper);
+        Player player = player(helper, 5.5, 8.5);
+        Zombie zombie = zombie(helper, 5.5, 2.5, SOUTH);
+        zombie.setTarget(player);
+        wall(helper, 3, 8, 6, 3);
+        player.setShiftKeyDown(true);
+        expect(helper, VisionSensor.visiblePoints(zombie, player), 0, "behind the wall");
+        evaluate(zombie, player, 1);
+        expectEngaged(helper, zombie, player);
+
+        evaluate(zombie, player, 15);
+        helper.assertTrue(zombie.getTarget() == null, "staying hidden must end the chase");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void leavingStealthHandsOverToVanilla(GameTestHelper helper) {
+        floor(helper);
+        Player player = player(helper, 5.5, 8.5);
+        player.setShiftKeyDown(true);
+        Zombie zombie = zombie(helper, 5.5, 2.5, SOUTH);
+        evaluate(zombie, player, 1);
+        helper.assertTrue(suspicion(zombie, player) != null, "a glance must raise suspicion");
+        zombie.setTarget(player);
+        helper.assertTrue(zombie.getTarget() == null, "but not allow the target yet");
+
+        player.setShiftKeyDown(false);
+        evaluate(zombie, player, 1);
+        helper.assertTrue(suspicion(zombie, player) == null, "leaving stealth must clear the suspicion");
+        zombie.setTarget(player);
+        helper.assertTrue(zombie.getTarget() == player, "and free vanilla targeting");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void leavingStealthDropsASensorTarget(GameTestHelper helper) {
+        floor(helper);
+        Player player = player(helper, 5.5, 8.5);
+        player.setShiftKeyDown(true);
+        Zombie zombie = zombie(helper, 5.5, 2.5, SOUTH);
+        evaluate(zombie, player, 11);
+        expectEngaged(helper, zombie, player);
+
+        // No target goal is running on this zombie, so nothing else would ever drop the target.
+        player.setShiftKeyDown(false);
+        evaluate(zombie, player, 1);
+        helper.assertTrue(zombie.getTarget() == null, "a target only the sensor set must be dropped");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void coverCountsAsStealth(GameTestHelper helper) {
+        floor(helper);
+        wall(helper, 4, 7, 6, 1);
+        Player player = player(helper, 5.5, 7.31);
+        Zombie zombie = zombie(helper, 5.5, 2.5, SOUTH);
+        helper.assertFalse(StealthMode.active(player), "standing is not stealth");
+        cover(helper, player, CoverState.IN_COVER);
+        helper.assertTrue(StealthMode.active(player), "cover is stealth without Shift");
+        zombie.setTarget(player);
+        helper.assertTrue(zombie.getTarget() == null, "an undetected player in cover can't be targeted");
         helper.succeed();
     }
 
@@ -168,6 +266,22 @@ public final class VisionGameTests {
         int corner = spot.low() ? 0 : spot.track().cornerAt(player.position(), NORTH, CoverManager.EDGE_TOLERANCE);
         ModAttachments.cover(player).applySync(state, spot.normal(), spot.low(), spot.track(), List.of(), corner);
         player.refreshDimensions();
+    }
+
+    private static void evaluate(Zombie zombie, Player player, int times) {
+        for (int i = 0; i < times; i++) {
+            VisionSensor.evaluate(zombie, List.of(player));
+        }
+    }
+
+    private static SuspicionTracker.Entry suspicion(Zombie zombie, Player player) {
+        return zombie.getData(ModAttachments.SUSPICION).get(player.getUUID());
+    }
+
+    private static void expectEngaged(GameTestHelper helper, Zombie zombie, Player player) {
+        SuspicionTracker.Entry entry = suspicion(zombie, player);
+        helper.assertTrue(entry != null && entry.engaged(), "the mob must be engaged");
+        helper.assertTrue(zombie.getTarget() == player, "and keep its target");
     }
 
     private static void expect(GameTestHelper helper, int actual, int expected, String what) {

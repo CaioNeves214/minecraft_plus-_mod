@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-NeoForge 1.21.1 mod `stealthcover` (package `io.github.caioneves214.stealthcover`): tactical stealth with a fluid cover system. Player state machine `NONE → SLIDING_TO_COVER → IN_COVER ⇄ PEEKING` plus `COVER_DASH`; mob perception by `detectionLevel` instead of vanilla line of sight; animations made in Blockbench and played with PAL (Player Animation Library). Two design documents (Portuguese) are the source of truth for scope and rules: [blueprint](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md) and [additional rules](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md).
+NeoForge 1.21.1 mod `stealthcover` (package `io.github.caioneves214.stealthcover`): tactical stealth with a fluid cover system. Player state machine `NONE → SLIDING_TO_COVER → IN_COVER ⇄ PEEKING` plus `COVER_DASH`; mob perception by `detectionLevel` instead of vanilla line of sight, only in stealth (`StealthMode`: Shift or in cover), vanilla outside it; animations made in Blockbench and played with PAL (Player Animation Library). Two design documents (Portuguese) are the source of truth for scope and rules: [blueprint](stealth_cover_mod_blueprint_t_cnico_e_pipeline_de_agente.md) and [additional rules](regras_adicionais_para_claude_md_arquitetura_tokens_codebase_memory_mcp.md).
 
 ## Status
 
-Etapas 0-3 (bootstrap, contracts, cover mechanics, mob perception) done. Etapa 4 (animations, camera, reticle, Shift cover indicator) done, including the body side-on to the wall, tall or low, facing the last way walked (render-only `CoverBodyLock`; only aiming follows the mouse), the corner step out (`CoverTrack.LEAN`) and its poses; aiming is the peek (no R key). Next: Etapa 5. Work is on `main`; remote `origin` is SSH (HTTPS has no credentials on this machine).
+Etapas 0-3 (bootstrap, contracts, cover mechanics, mob perception) done. Etapa 4 (animations, camera, reticle, Shift cover indicator) done, including the body side-on to the wall, tall or low, facing the last way walked (render-only `CoverBodyLock`; only aiming follows the mouse), the corner step out (`CoverTrack.LEAN`) and its poses; aiming is the peek (no R key), and the direction ring of enemies in stealth (`SuspicionHud`: white calm, yellow suspicious, red spotted). Mob perception runs only in stealth (`StealthMode`); outside it mobs are vanilla. Next: Etapa 5. Work is on `main`; remote `origin` is SSH (HTTPS has no credentials on this machine).
 
 ## Where the detail lives (load only when needed)
 
@@ -13,9 +13,9 @@ Detail is in [docs/arquitetura/](docs/arquitetura/README.md); project skills in 
 | Working on | Skill | Doc |
 | :--- | :--- | :--- |
 | state machine, `CoverManager`, scanner, movement, keys, payloads, hitbox | `stealthcover-cover` | [cover.md](docs/arquitetura/cover.md) |
-| mob perception, `VisionSensor`, `SuspicionTracker` | `stealthcover-stealth` | [stealth.md](docs/arquitetura/stealth.md) |
+| mob perception, `StealthMode`, `VisionSensor`, `SuspicionTracker` | `stealthcover-stealth` | [stealth.md](docs/arquitetura/stealth.md) |
 | player animations, Blockbench, PAL, `cover_*.json` | `stealthcover-animations` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md), [docs/animacoes/](docs/animacoes/README.md) |
-| shoulder camera, reticle, cover indicator | `stealthcover-camera-hud` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md) |
+| shoulder camera, reticle, cover indicator, enemy direction ring (`SuspicionHud`) | `stealthcover-camera-hud` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md) |
 | any texture or sprite | `stealthcover-textures` | [docs/texturas/](docs/texturas/README.md) |
 | NixOS, JDK, NTFS, dependencies, tooling | (none) | [ambiente.md](docs/arquitetura/ambiente.md) |
 

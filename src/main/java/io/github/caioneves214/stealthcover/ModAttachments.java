@@ -22,6 +22,10 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<SuspicionTracker>> SUSPICION =
             ATTACHMENT_TYPES.register("suspicion", () -> AttachmentType.builder(SuspicionTracker::new).build());
 
+    /** On server players: game time until which they count as in stealth (see StealthMode). Transient too. */
+    public static final Supplier<AttachmentType<Long>> STEALTH_UNTIL =
+            ATTACHMENT_TYPES.register("stealth_until", () -> AttachmentType.builder(() -> Long.MIN_VALUE).build());
+
     private ModAttachments() {}
 
     static void register(IEventBus modEventBus) {

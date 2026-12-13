@@ -6,6 +6,7 @@ import io.github.caioneves214.stealthcover.network.SuspicionSyncPayload;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 
@@ -13,6 +14,8 @@ import net.minecraft.world.entity.player.Player;
 public final class ClientPayloadHandler {
     /** Latest detectionLevel per mob id, read by the suspicion HUD (Etapa 4). */
     private static final Int2FloatOpenHashMap SUSPICION = new Int2FloatOpenHashMap();
+    /** Mobs that reached 1.0 and have not been back to 0 since: the server's `engaged`. */
+    private static final IntOpenHashSet ENGAGED = new IntOpenHashSet();
 
     private ClientPayloadHandler() {}
 
@@ -29,9 +32,18 @@ public final class ClientPayloadHandler {
     public static void handleSuspicion(SuspicionSyncPayload payload) {
         if (payload.level() <= 0.0F) {
             SUSPICION.remove(payload.mobId());
+            ENGAGED.remove(payload.mobId());
         } else {
             SUSPICION.put(payload.mobId(), payload.level());
+            if (payload.level() >= 1.0F) {
+                ENGAGED.add(payload.mobId());
+            }
         }
+    }
+
+    /** True from the moment the mob saw the player until it forgets (level back to 0), like `engaged` on the server. */
+    public static boolean engaged(int mobId) {
+        return ENGAGED.contains(mobId);
     }
 
     public static Int2FloatMap suspicion() {
@@ -41,5 +53,6 @@ public final class ClientPayloadHandler {
     /** Called on disconnect so stale mob ids don't leak into the next world. */
     public static void clear() {
         SUSPICION.clear();
+        ENGAGED.clear();
     }
 }

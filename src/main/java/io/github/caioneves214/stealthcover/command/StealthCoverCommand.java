@@ -7,6 +7,7 @@ import io.github.caioneves214.stealthcover.StealthCover;
 import io.github.caioneves214.stealthcover.cover.CoverManager;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
+import io.github.caioneves214.stealthcover.stealth.StealthMode;
 import io.github.caioneves214.stealthcover.stealth.SuspicionTracker;
 import java.util.HashSet;
 import java.util.List;
@@ -69,6 +70,10 @@ public final class StealthCoverCommand {
     static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 4 != 0
                 || !WATCHING.contains(player.getUUID())) {
+            return;
+        }
+        if (!StealthMode.active(player)) {
+            player.displayClientMessage(Component.literal("vanilla (not in stealth)"), true);
             return;
         }
         StringBuilder text = new StringBuilder();

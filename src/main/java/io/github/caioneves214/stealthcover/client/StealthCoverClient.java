@@ -21,6 +21,7 @@ public final class StealthCoverClient {
         modEventBus.addListener(CoverAnimations::register);
         modEventBus.addListener(AimReticle::register);
         modEventBus.addListener(CoverIndicator::register);
+        modEventBus.addListener(SuspicionHud::register);
         NeoForge.EVENT_BUS.addListener(CoverKeyMappings::onClientTick);
         NeoForge.EVENT_BUS.addListener(CoverAim::onUse);
         NeoForge.EVENT_BUS.addListener(CoverAim::onClientTick);
@@ -38,6 +39,7 @@ public final class StealthCoverClient {
         NeoForge.EVENT_BUS.addListener(AimReticle::onFov);
         NeoForge.EVENT_BUS.addListener(CoverIndicator::onClientTick);
         NeoForge.EVENT_BUS.addListener(CoverIndicator::onRenderLevel);
+        NeoForge.EVENT_BUS.addListener(SuspicionHud::onClientTick);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             ClientPayloadHandler.clear();
             CoverAnimations.clear();
@@ -45,6 +47,7 @@ public final class StealthCoverClient {
             CoverAim.reset();
             ShoulderCamera.reset();
             CoverIndicator.reset();
+            SuspicionHud.reset();
         });
         StealthCover.LOGGER.info("Stealth & Cover client loading");
     }

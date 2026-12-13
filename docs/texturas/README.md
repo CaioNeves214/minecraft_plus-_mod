@@ -41,6 +41,10 @@ arquivos da pasta (falha se existir PNG sem linha, ou linha sem PNG).
 | :--- | :--- | :--- | :--- |
 | `gui/key_v.png` | 16×16 | `client/CoverIndicator`: tecla V acima da cobertura | `docs/texturas/gerar_tecla.py` |
 | `gui/key_blank.png` | 16×16 | `client/CoverIndicator`: tecla em branco quando a tecla de cobertura foi trocada (o jogo escreve o nome por cima) | `docs/texturas/gerar_tecla.py` |
+| `gui/stealth_arrow_calm.png` | 32×32 | `client/SuspicionHud`: seta branca (mob perto, não percebeu) | `docs/texturas/gerar_indicador.py` |
+| `gui/stealth_arrow_alert.png` | 32×32 | `client/SuspicionHud`: mesma seta, amarela (desconfiando); enche a branca da base à ponta | `docs/texturas/gerar_indicador.py` |
+| `gui/stealth_arrow_spotted.png` | 32×32 | `client/SuspicionHud`: mesma seta, vermelha (viu o jogador) | `docs/texturas/gerar_indicador.py` |
+| `gui/stealth_ring.png` | 128×128 | `client/SuspicionHud`: anel fino em volta da mira, onde as setas ficam | `docs/texturas/gerar_indicador.py` |
 
 Texturas geradas por script são **reescritas** pelo script: para repaginar uma, altere o script (as cores e o
 desenho estão nele) ou substitua o PNG e atualize a coluna "Como é gerada" daqui.
