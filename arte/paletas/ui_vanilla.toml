@@ -1,0 +1,6 @@
+# Família da interface no estilo vanilla: cinzas das teclas do toast `movement_keys`.
+# NÃO APROVADA: o usuário ainda não aprovou esta paleta (`arte.py aprovar ui_vanilla`).
+resumo = "HUD e teclas: cinzas do vanilla (toast/movement_keys), do preto ao claro"
+
+[rampas]
+cinza = ["#000000", "#555555", "#858585", "#a7a7a7", "#c9c9c9", "#dedede"]

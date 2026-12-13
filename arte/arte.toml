@@ -1,0 +1,90 @@
+# Configuração de arte deste mod. É aprovada pelo usuário (`arte.py aprovar config`):
+# qualquer mudança aqui derruba a aprovação e o `verificar` passa a bloquear (C03).
+
+[mod]
+id = "stealthcover"
+
+# Caminhos relativos à raiz do mod. Só liste o que difere do padrão do kit:
+#   fichas = "arte/fichas"          paletas = "arte/paletas"      vanilla = "arte/vanilla.json"
+#   texturas = "src/main/resources/assets/<modid>/textures"       inventario = "docs/texturas/README.md"
+#   direcao = "arte/DIRECAO.md"     lock = "arte/aprovados.lock"  java = "src/main/java"
+#   saida = "build/arte"            rascunho = "run/resourcepacks/arte-rascunho"
+#   jar_vanilla = "build/moddev/artifacts/*client-extra*.jar"
+[caminhos]
+
+# Perfil = contrato de uma categoria de textura. `categoria_vanilla` escolhe as estatísticas de vanilla.json
+# que calibram P06 a P11. Alfa parcial só existe nos perfis que o declaram (P03).
+[perfis.item]
+tamanho = [16, 16]
+categoria_vanilla = "item"
+
+[perfis.bloco]
+tamanho = [16, 16]
+categoria_vanilla = "block"
+
+[perfis.bloco_translucido]
+tamanho = [16, 16]
+alfa_parcial = true
+categoria_vanilla = "block"
+
+[perfis.entidade]
+categoria_vanilla = "entity"
+
+[perfis.entidade_camada]
+alfa_parcial = true
+categoria_vanilla = "entity"
+
+[perfis.efeito]
+tamanho = [18, 18]
+categoria_vanilla = "mob_effect"
+
+[perfis.gui]
+categoria_vanilla = "gui_hud"
+
+# Escalas de GUI que o mod suporta (a prancha mostra a peça em cada uma).
+[gui]
+escalas = [1, 2, 3, 4]
+
+# Troca de severidade (A avisa, B bloqueia). O kit recusa B numa regra de pixel que reprove mais de 1% do vanilla.
+[severidade]
+
+# Modelos 3D que o validador ignora (ex.: rig só para animar). Lidos pelas regras M (F6).
+[modelos]
+ignorar = ["docs/animacoes/stealthcover_player.bbmodel"]   # rig de animação, não é arte do jogo
+
+# Ferramentas do Blockbench MCP barradas ou com confirmação. Lidas pelo hook `pre` (F5).
+[mcp]
+negar = ["risky_eval", "place_mesh", "create_sphere", "create_cylinder", "create_polyhedron"]
+confirmar = ["trigger_action", "emulate_clicks", "gradient_tool"]
+
+# PNGs que já existiam antes do kit. O SHA-256 trava o arquivo (C01); para trocar a arte, faça uma ficha.
+[[legado]]
+arquivo = "gui/key_blank.png"
+sha256 = "0ec419bda7fb125e7ea69009f4d9701fd401d2ef8952708cb80b9da93f33a1cf"
+motivo = "placeholder"
+
+[[legado]]
+arquivo = "gui/key_v.png"
+sha256 = "cf071b94cebf41434ae102833cfeb07b63c992edb51bee14d3c001dacc80aa3e"
+motivo = "placeholder"
+
+[[legado]]
+arquivo = "gui/stealth_arrow_alert.png"
+sha256 = "dc8d255bfad904ae7d228b2f9d75ccc6424653220247f6dd16e47ab405f710c3"
+motivo = "placeholder"
+
+[[legado]]
+arquivo = "gui/stealth_arrow_calm.png"
+sha256 = "53650761a342350f36cf2804161c5ea1c3c193161ff67ee0b3fa5e2d5e76e80e"
+motivo = "placeholder"
+
+[[legado]]
+arquivo = "gui/stealth_arrow_spotted.png"
+sha256 = "97467804ac707e329916dca6fca40d02e367d84d7b00810808a325e6422ba8ac"
+motivo = "placeholder"
+
+[[legado]]
+arquivo = "gui/stealth_ring.png"
+sha256 = "a1b211774d2fc6d33856458b4dab7e22b43255e38b335388d378ec8b53e6d4fc"
+motivo = "placeholder"
+
