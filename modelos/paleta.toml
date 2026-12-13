@@ -1,0 +1,9 @@
+# Modelo de paleta. Copie para arte/paletas/<familia>.toml; o usuário aprova (`arte.py aprovar <familia>`).
+resumo = "onde esta família é usada"
+# bioma = "nome"                # famílias do mesmo bioma podem ser parecidas (R03)
+
+[rampas]                        # do escuro ao claro, 3 a 6 tons
+metal = ["#181410", "#5c4e44", "#8a7c70", "#b4aca0", "#dcdad0"]
+
+# [alfa]                        # rampa translúcida: alfa de 1 a 254
+# vidro = 128
