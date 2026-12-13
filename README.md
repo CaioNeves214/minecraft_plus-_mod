@@ -3,7 +3,7 @@
 Kit de direção de arte para mods de Minecraft: regras, validador, hooks e agentes que
 barram textura ou modelo fora do padrão. Só usa a biblioteca padrão do Python (3.11+).
 
-Estado: **F3 (instalador)**. Faltam os hooks, as regras 3D e os agentes.
+Estado: **F5 (hooks)**. Faltam as regras 3D e os agentes.
 
 Este repositório não pode citar nenhum mod específico. O que é de um mod (paletas, fichas,
 direção de arte, configuração) fica na pasta `arte/` do próprio mod.
