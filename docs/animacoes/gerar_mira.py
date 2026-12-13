@@ -168,11 +168,8 @@ def main():
             write_json(name, animation)
             made[name] = animation
             print(name)
-    for old in DIR.glob("cover_peek_aim*.json"):
-        old.unlink()
-        print("removido", old.name)
     if "--bbmodel" in sys.argv:
-        write_bbmodel(made, lambda name: name.startswith(("cover_aim_", "cover_peek_aim")))
+        write_bbmodel(made, lambda name: name.startswith("cover_aim_"))
 
 
 if __name__ == "__main__":

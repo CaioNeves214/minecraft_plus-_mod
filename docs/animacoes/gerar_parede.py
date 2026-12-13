@@ -374,19 +374,11 @@ def mirrored(animation):
     return {"animation_length": animation["animation_length"], "loop": animation["loop"], "bones": bones}
 
 
-OLD = ("cover_wall_idle", "cover_wall_strafe_left", "cover_wall_strafe_right")
-
-
 def main():
     made = build()
     for name, animation in made.items():
         gm.write_json(name, animation)
         print(name)
-    for old in OLD:  # as poses de costas, que esta geração substitui
-        path = gm.DIR / f"{old}.json"
-        if path.exists():
-            path.unlink()
-            print("removido", path.name)
     if "--bbmodel" in sys.argv:
         gm.write_bbmodel(made, lambda name: name.startswith(("cover_wall_", "cover_low_", "cover_draw_", "cover_corner_")))
 

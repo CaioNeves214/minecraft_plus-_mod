@@ -69,11 +69,6 @@ public record CoverTrack(boolean alongX, double line, double min, double max, do
         return side > 0 ? max + LEAN : min - LEAN;
     }
 
-    /** Along coordinate when leaning out of the corner nearest to {@code pos}. */
-    public double leanAlong(Vec3 pos) {
-        return leanAlong(nearestSide(pos));
-    }
-
     /** The end of the track nearest to {@code pos}: -1 the {@code min} end, +1 the {@code max} end. */
     public int nearestSide(Vec3 pos) {
         double a = along(pos);
