@@ -59,6 +59,19 @@ class TesteInstalar(unittest.TestCase):
         cfg = carregar_config(self.raiz / "arte/arte.toml")
         self.assertEqual(list(cfg.legado), ["gui/x.png"])
 
+    def test_instala_agentes_e_skill_com_o_modid(self):
+        instalar.instalar(self.raiz, "outro_mod", jar=self.jar())
+        produtor = (self.raiz / ".claude/agents/arte-produtor.md").read_text(encoding="utf-8")
+        self.assertIn("model: sonnet", produtor)
+        self.assertIn("- outro_mod-textures", produtor)
+        self.assertNotIn("blockbench", produtor.split("---")[1])
+        inspetor = (self.raiz / ".claude/agents/arte-inspetor.md").read_text(encoding="utf-8")
+        self.assertIn("tools: Read\n", inspetor)
+        skill = (self.raiz / ".claude/skills/outro_mod-textures/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("name: outro_mod-textures", skill)
+        for texto in (produtor, inspetor, skill):
+            self.assertNotIn("@MODID@", texto)
+
     def test_modid_invalido(self):
         with self.assertRaises(ConfigErro):
             instalar.instalar(self.raiz, "Mod Ruim")

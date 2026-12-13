@@ -55,6 +55,10 @@ def instalar(raiz, modid, legado_motivo=None, jar=None):
         (raiz / pasta).mkdir(parents=True, exist_ok=True)
         gravar(f"{pasta}/.gitkeep", "")
     gravar(CAMINHOS_PADRAO["inventario"], INVENTARIO)
+    for agente in sorted((MODELOS / "agentes").glob("*.md")):
+        gravar(f".claude/agents/{agente.name}", agente.read_text(encoding="utf-8").replace("@MODID@", modid))
+    gravar(f".claude/skills/{modid}-textures/SKILL.md",
+           (MODELOS / "skill/SKILL.md").read_text(encoding="utf-8").replace("@MODID@", modid))
 
     van = raiz / CAMINHOS_PADRAO["vanilla"]
     if van.exists():
