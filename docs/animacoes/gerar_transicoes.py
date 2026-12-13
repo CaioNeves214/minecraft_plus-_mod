@@ -9,6 +9,8 @@ Transições (`cover_trans_*`, UMA vez, sem laço): cada uma vai da pose de uma 
 (`CoverAnimations`) toca a transição e, ao fim, a animação de destino:
 - `land_low_<slide|dash>_<lado>`, `land_wall_<slide|dash>_<lado>`: a chegada à cobertura; o corpo freia e assenta.
 - `wall_to_crouch_<lado>`, `crouch_to_wall_<lado>`: o muro de 2 blocos vira 1 (o corpo agacha) e o contrário (levanta).
+- `draw_<passo>_[lh_]<lado>`, `undraw_<passo>_[lh_]<lado>`: levantar o arco e puxar a corda de pé, atrás do muro alto, e
+  baixar; `<passo>` é `idle` ou `walk` (só as pernas mudam, então dá para trocar de um para o outro no meio).
 - `corner_out_<saida>[_lh]`, `corner_in_<saida>[_lh]`: do perfil à mira pela quina e a volta.
 - `aim_rise_<lado>[_lh]`, `aim_drop_<lado>[_lh]`: levantar do agachado já mirando por cima de um muro de 1 bloco, e
   baixar. Têm coreografia própria (`aim_rise`, `aim_drop`), não são uma mistura simples.
@@ -184,6 +186,39 @@ def move(source, target, plan, first_leg, left_handed):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+# Puxar o arco de perfil atrás do muro alto, e baixar (os argumentos de `gerar_parede.draw_frame`).
+
+# O jogo começa a tocar no 5º tick do uso e o arco leva 20 para armar: a mão chega ao fim junto com o arco cheio.
+DRAW = {
+    "ticks": 16,
+    "bow": [(0, 0), (5, 1.04), (7, 1)],                       # o arco desce à frente primeiro
+    "nock": [(0, 0), (6, 1)],                                 # a outra mão desce até a corda, com o ombro
+    "pull": [(6, 0), (8, 0.1), (14, 1.04), (16, 1)],          # a corda resiste no começo e cede
+    "open": [(5, 0), (14, 1.04), (16, 1)],                    # o tronco abre um instante antes da mão: é ele que puxa
+    "lean": [(0, 0), (4, 2), (9, 0)],
+}
+UNDRAW = {
+    "ticks": 9,
+    "bow": [(0, 1), (2, 1.05), (3, 1), (9, 0)],               # a corda solta empurra o arco, que depois baixa
+    "nock": [(0, 1), (2, 0.94), (8, 0)],                      # a mão larga a corda e desce
+    "pull": [(0, 1), (2, 1.12), (6, 0.6)],                    # e antes ainda recua um pouco
+    "open": [(0, 1), (2, 1.08), (8, 0)],
+    "lean": [(0, 0), (5, 1.5), (9, 0)],
+}
+
+
+def draw_clip(plan, left_handed, walking):
+    frames, times = [], []
+    for k in range(plan["ticks"] + HOLD_TICKS + 1):
+        values = {name: smooth(points, k) for name, points in plan.items() if name != "ticks"}
+        # O passo termina a transição no começo do ciclo, onde o laço seguinte começa.
+        frames.append(gp.draw_frame(left_handed, walk_tick=k - plan["ticks"] if walking else None, **values))
+        times.append(gm.fmt_time(k * TICK))
+    return {"animation_length": round((plan["ticks"] + HOLD_TICKS) * TICK, 4), "loop": False,
+            "bones": gp.keyed(times, frames)}
+
+
+# ----------------------------------------------------------------------------------------------------------------------
 # Entradas para barricada alta (laços)
 
 # Derrapagem: o corpo freia de pé. O tronco vai um pouco para trás, uma perna firme à frente e a outra atrás, os braços
@@ -266,6 +301,13 @@ def build():
             # O pé de fora abre o passo na subida; na descida é o da parede que volta primeiro.
             made[f"cover_trans_aim_rise_{side}{hand}"] = move(low_idle[side], aim, RISE, outer, bool(hand))
             made[f"cover_trans_aim_drop_{side}{hand}"] = move(aim, low_idle[side], DROP_AIM, inner, bool(hand))
+    for name, plan in (("draw", DRAW), ("undraw", UNDRAW)):
+        for gait, walking in (("idle", False), ("walk", True)):
+            right, left = draw_clip(plan, False, walking), draw_clip(plan, True, walking)
+            made[f"cover_trans_{name}_{gait}_right"] = right
+            made[f"cover_trans_{name}_{gait}_lh_right"] = left
+            made[f"cover_trans_{name}_{gait}_left"] = gp.mirrored(left)
+            made[f"cover_trans_{name}_{gait}_lh_left"] = gp.mirrored(right)
     # Sair pela esquerda do corpo é o perfil `right`; o outro lado é o `left`.
     for out, side in (("outleft", "right"), ("outright", "left")):
         for hand in ("", "_lh"):

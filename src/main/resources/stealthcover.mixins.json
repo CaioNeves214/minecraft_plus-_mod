@@ -4,7 +4,9 @@
   "package": "io.github.caioneves214.stealthcover.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "CameraMixin"
+    "CameraMixin",
+    "ModelPartMixin",
+    "PlayerModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -146,3 +146,72 @@ def mirrored(parts):
 
 def rounded(v):
     return [round(c, 2) + 0.0 for c in v]
+
+
+# --- cotovelo -------------------------------------------------------------------------------------------------------
+# O canal `bend` (graus) dobra o antebraço no meio do braço (`client/ElbowBend` no jogo, `<braço>_bend` no Blockbench).
+# Negativo = antebraço para a frente, o sinal da rotação X do braço.
+ELBOW = 4              # do pivô do ombro ao cotovelo (px)
+HAND = 9               # e ao centro da mão
+
+
+def arm_centre(part):
+    """X do eixo do braço em relação ao pivô dele (a caixa não é centrada no pivô)."""
+    return 1.0 if part == "left_arm" else -1.0
+
+
+def bent(bend, v):
+    """Um ponto do antebraço reto (em relação ao pivô do ombro, sem a rotação do braço) com o cotovelo dobrado."""
+    x, y, z = rotate((bend, 0, 0), (v[0], v[1] + ELBOW, v[2]))
+    return x, y - ELBOW, z
+
+
+def euler(m):
+    """[x, y, z] em graus da matriz `m` (a volta de `matrix`)."""
+    flip = (1, -1, 1)
+    m = [[flip[i] * m[i][j] * flip[j] for j in range(3)] for i in range(3)]
+    y = math.asin(max(-1.0, min(1.0, -m[2][0])))
+    return [math.degrees(v) for v in (math.atan2(m[2][1], m[2][2]), y, math.atan2(m[1][0], m[0][0]))]
+
+
+def dot(a, b):
+    return sum(p * q for p, q in zip(a, b))
+
+
+def scale(a, s):
+    return tuple(p * s for p in a)
+
+
+def unit(a):
+    return scale(a, 1 / math.sqrt(dot(a, a)))
+
+
+def cross(a, b):
+    return a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]
+
+
+def reach(part, shoulder, target, pole, max_bend=115.0):
+    """Braço de dois ossos: (rotação [x, y, z], bend, falta em px) que põe o centro da mão em `target`.
+
+    `shoulder` é onde está o pivô do braço; `pole`, a direção para onde o cotovelo aponta. O que o braço não alcança
+    (longe demais, ou perto demais para `max_bend`) volta em `falta`.
+    """
+    upper, fore = ELBOW, HAND - ELBOW
+    offset = (arm_centre(part), 0, 0)
+    m = matrix((0, 0, 0))
+    for _ in range(12):  # o eixo do braço fica ao lado do pivô e gira com ele: converge em poucas voltas
+        root = add(shoulder, apply(m, offset))
+        line = subtract(target, root)
+        length = math.sqrt(dot(line, line))
+        cosine = (length ** 2 - upper ** 2 - fore ** 2) / (2 * upper * fore)
+        flex = math.degrees(math.acos(max(math.cos(math.radians(max_bend)), min(1.0, cosine))))
+        hand = rotate((-flex, 0, 0), (0, -fore, 0))
+        hand = (0, hand[1] - upper, hand[2])
+        # Base do braço: a linha ombro-mão e, perpendicular a ela, o lado do cotovelo.
+        side = subtract(pole, scale(unit(line), dot(pole, unit(line))))
+        world = unit(line), unit(side)
+        local = unit(hand), unit(subtract((0, 0, 1), scale(unit(hand), unit(hand)[2])))
+        world, local = (world + (cross(*world),)), (local + (cross(*local),))
+        m = tuple(tuple(sum(world[k][i] * local[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+    there = add(add(shoulder, apply(m, offset)), apply(m, hand))
+    return euler(m), -flex, math.dist(there, target)

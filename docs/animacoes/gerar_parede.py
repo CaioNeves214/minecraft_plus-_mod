@@ -8,6 +8,8 @@ parede fica à direita do corpo (o braço direito é o da parede). `_left` é o 
 `_outright` é o lado para onde o corpo sai, visto por quem olha para a parede (o inverso). `_lh` = arco na mão esquerda.
 
 - `cover_wall_idle_<lado>`: respirando, 2 s. `cover_wall_walk_<lado>`: andando para a frente ao longo da parede, 12 ticks.
+- `cover_draw_idle_[lh_]<lado>`, `cover_draw_walk_[lh_]<lado>`: de pé no perfil da parede alta, com o arco baixo (flecha para
+  o chão) e a corda puxada para cima, onde não dá para espiar. Chegar e sair dessa pose: `gerar_transicoes.py` (`cover_trans_draw_*`).
 - `cover_low_idle_<lado>`, `cover_low_walk_<lado>`: o agachado APROVADO (`cover_idle`, `cover_walk`) posto de perfil:
   tronco, cabeça e braços são os dele, só afastados da parede e com o braço desse lado recolhido. Andando, as pernas são
   refeitas no mesmo estilo para o pé de apoio não patinar (o perfil fica sempre à vista da câmera).
@@ -57,6 +59,22 @@ ARM_SWING = 12.0       # balanço máximo dos braços (graus); o do lado da pare
 # Andando, o corpo está virado 75 graus: o caminho faz 15 graus com a frente dele, então o pé de apoio também recua de lado
 # (para longe da parede) no corpo, na mesma proporção. Sem isso ele patina de lado.
 LATERAL = math.sin(TRAVEL_OFF) / math.cos(TRAVEL_OFF)
+
+# --- arco puxado de perfil (valores com o arco na mão DIREITA; com ele na esquerda, X, Y e Z de lado trocados) ---
+# A flecha do arco do jogo corre ao longo do antebraço que o segura, então a corda puxada fica perto do peito. A mão da corda
+# é posta NA corda em todos os quadros (`rig.reach`: ombro, cotovelo e mão), e quem puxa é o corpo: o ombro vai à frente para
+# alcançar, depois o tronco abre, o peito endireita e o cotovelo recua.
+DRAW_REACH = (12.0, 10.0)         # alcançando a corda: tronco à frente e ombro da corda à frente (graus de X e Y)
+DRAW_OPEN = (-3.0, -24.0)        # corda puxada: o peito endireita e abre, o ombro da corda vai para trás
+DRAW_BOW = (-40.0, -26.0, 0)      # braço do arco: baixo, à frente do corpo; a flecha aponta para o chão
+DRAW_BOW_BEND = -9.0            # o cotovelo dele nunca trava
+DRAW_NOCK = -11.0                 # onde a corda está ao longo desse braço (px do ombro; a mão dele está em -11): solta
+DRAW_FULL = -3.4                 # e puxada
+DRAW_SIDE = 4.0                  # a mão da corda fica ao lado do braço do arco (px)
+DRAW_ELBOW = (0.65, 0.0, 0.8)     # para onde o cotovelo da corda aponta, puxada: para fora e para trás
+DRAW_ELBOW_WALL = (0.5, -0.8, 0.3) # o mesmo quando esse braço é o do lado da parede: sem espaço para abrir, ele desce rente ao corpo
+DRAW_CHEST = 4.4                 # a mão passa à frente do peito, nunca por dentro dele (px do centro do tronco)
+DRAW_TREMOR = 0.25               # a corda pesa: a mão dela treme (px)
 
 # --- agachado de perfil, muro de 1 bloco (valores de `_right`) ---
 LOW_AWAY = 3.2         # afastamento da parede (px)
@@ -138,6 +156,32 @@ def wall_idle():
     return {"animation_length": 2, "loop": True, "bones": keyed(times, frames)}
 
 
+def walk_step(k):
+    """Um quadro do passo de perfil: (pernas, subida do quadril, balanço do tronco, ângulo da perna direita, da esquerda)."""
+    p = (k % WALK_TICKS) / WALK_TICKS
+    # Uma perna apoia (o pé recua no corpo, devagar e sem patinar) enquanto a outra avança e sobe.
+    # `a` percorre o ciclo da perna da parede (direita); a esquerda está meio ciclo adiante.
+    def foot(phase):
+        """(z do pé em px, altura da sola): apoio na primeira metade do ciclo, balanço na segunda."""
+        if phase < 0.5:
+            return -STEP / 2 + STEP * (phase / 0.5), 0.0
+        u = (phase - 0.5) / 0.5
+        return STEP / 2 - STEP * u, LIFT * math.sin(math.pi * u)
+
+    z_right, lift_right = foot(p)
+    z_left, lift_left = foot((p + 0.5) % 1)
+    # O pé desliza de lado junto com o recuo (`z` anda de -STEP/2 a +STEP/2: `x` acompanha, para longe da parede).
+    x_right, x_left = z_right * LATERAL, z_left * LATERAL
+    angle_right, angle_left = foot_z_to_angle(z_right), foot_z_to_angle(z_left)
+    bob = BOB * math.cos(4 * math.pi * p)
+    sway = SWAY_LEAN * math.sin(4 * math.pi * p)
+    legs_now = {
+        "right_leg": rig.leg((angle_right, 0, STANCE), hip=(AWAY - 0.15 + x_right, 0, 0), lift=FLOOR + lift_right),
+        "left_leg": rig.leg((angle_left, 0, -STANCE), hip=(AWAY + 0.15 + x_left, 0, 0), lift=FLOOR + lift_left),
+    }
+    return legs_now, bob, sway, angle_right, angle_left
+
+
 def wall_walk():
     """Andando para a frente de perfil: passos curtos e furtivos; os braços balançam pouco."""
     ticks = WALK_TICKS
@@ -145,31 +189,83 @@ def wall_walk():
     times = [gm.fmt_time(k * 0.05) for k in range(ticks + 1)]
     frames = []
     for k in range(ticks + 1):
-        p = (k % ticks) / ticks
-        # Uma perna apoia (o pé recua no corpo, devagar e sem patinar) enquanto a outra avança e sobe.
-        # `a` percorre o ciclo da perna da parede (direita); a esquerda está meio ciclo adiante.
-        def foot(phase):
-            """(z do pé em px, altura da sola): apoio na primeira metade do ciclo, balanço na segunda."""
-            if phase < 0.5:
-                return -STEP / 2 + STEP * (phase / 0.5), 0.0
-            u = (phase - 0.5) / 0.5
-            return STEP / 2 - STEP * u, LIFT * math.sin(math.pi * u)
-
-        z_right, lift_right = foot(p)
-        z_left, lift_left = foot((p + 0.5) % 1)
-        # O pé desliza de lado junto com o recuo (`z` anda de -STEP/2 a +STEP/2: `x` acompanha, para longe da parede).
-        x_right, x_left = z_right * LATERAL, z_left * LATERAL
-        angle_right, angle_left = foot_z_to_angle(z_right), foot_z_to_angle(z_left)
-        bob = BOB * math.cos(4 * math.pi * p)
-        sway = SWAY_LEAN * math.sin(4 * math.pi * p)
+        legs_now, bob, sway, angle_right, angle_left = walk_step(k)
         # Os braços balançam ao contrário da perna do mesmo lado; o da parede só metade.
         right_arm = (WALL_ARM[0] - 0.5 * ARM_SWING * angle_right / amp, WALL_ARM[1], WALL_ARM[2])
         left_arm = (FREE_ARM[0] - ARM_SWING * angle_left / amp, FREE_ARM[1], FREE_ARM[2])
         frame = rig.upper(lean=(LEAN + sway, 0, 0), hip=(AWAY, -DROP + bob, 0), right_arm=right_arm, left_arm=left_arm)
-        frame["right_leg"] = rig.leg((angle_right, 0, STANCE), hip=(AWAY - 0.15 + x_right, 0, 0), lift=FLOOR + lift_right)
-        frame["left_leg"] = rig.leg((angle_left, 0, -STANCE), hip=(AWAY + 0.15 + x_left, 0, 0), lift=FLOOR + lift_left)
+        frame.update(legs_now)
         frames.append(frame)
     return {"animation_length": round(ticks * 0.05, 4), "loop": True, "bones": keyed(times, frames)}
+
+
+def draw_frame(left_handed, walk_tick=None, bow=1.0, nock=1.0, pull=1.0, open=1.0, lean=0.0, tremor=0.0):
+    """Um quadro do arco de perfil (parede à direita), de 0 (o perfil parado) a 1: `bow`, quanto o braço do arco desceu à
+    posição; `nock`, quanto a mão da corda chegou a ela (e o ombro foi atrás); `pull`, quanto a corda foi puxada; `open`,
+    quanto o tronco abriu."""
+    def blend(a, b, s):
+        return tuple(p + (q - p) * s for p, q in zip(a, b))
+
+    s = -1.0 if left_handed else 1.0
+    bow_arm, string_arm = ("left_arm", "right_arm") if left_handed else ("right_arm", "left_arm")
+    bow_rest, string_rest = (FREE_ARM, WALL_ARM) if left_handed else (WALL_ARM, FREE_ARM)
+    bob = sway = 0.0
+    legs_now = legs(FRONT_LEG, BACK_LEG, AWAY)
+    if walk_tick is not None:
+        legs_now, bob, sway, _, _ = walk_step(walk_tick)
+    going = nock * (1 - open)
+    group = (LEAN + lean + sway * 0.5 + DRAW_REACH[0] * going + DRAW_OPEN[0] * open,
+             s * (DRAW_REACH[1] * going + DRAW_OPEN[1] * open), 0)
+    frame = rig.upper(lean=group, hip=(AWAY, -DROP + bob, 0), **{bow_arm: bow_rest, string_arm: string_rest})
+
+    def shoulder(arm):
+        return rig.add(rig.PIVOT[arm], frame[arm]["position"])
+
+    # O braço do arco é posto no mundo, não no tronco: o peito abre e o arco continua apontando para o mesmo lugar.
+    x, y, z = DRAW_BOW
+    held = blend(frame[bow_arm]["rotation"], (x, s * y, s * z), bow)
+    bow_bend = DRAW_BOW_BEND * bow
+
+    def on_string(along):
+        local = rig.bent(bow_bend, (s * DRAW_SIDE, along, 0))
+        return rig.add(shoulder(bow_arm), rig.rotate(held, local))
+
+    hanging = rig.add(shoulder(string_arm), rig.rotate(frame[string_arm]["rotation"],
+                                                       (rig.arm_centre(string_arm), -rig.HAND + 0.1, 0)))
+    target = blend(hanging, on_string(DRAW_NOCK + (DRAW_FULL - DRAW_NOCK) * pull), nock)
+    # No espaço do tronco: à frente do peito, tanto mais quanto mais a mão entrou da lateral para o meio do corpo.
+    chest = rig.add(rig.PIVOT["torso"], frame["torso"]["position"])
+    turned = rig.matrix(group)
+    x, y, z = rig.apply(tuple(zip(*turned)), rig.subtract(target, chest))
+    inward = min(1.0, max(0.0, (6.5 - s * x) / 3))
+    target = rig.add(chest, rig.apply(turned, (x, y, z + min(0.0, -DRAW_CHEST - z) * inward)))
+    target = rig.add(target, (0, tremor, tremor * 0.6))
+    out, up, back = DRAW_ELBOW_WALL if left_handed else DRAW_ELBOW
+    pole = blend((0, 0, 1), (s * out, up, back), nock)
+    rotation, bend, missed = rig.reach(string_arm, shoulder(string_arm), target, pole)
+    DRAW_MISSED.append(missed)
+    frame[bow_arm] = {"rotation": rig.rounded(held), "position": frame[bow_arm]["position"], "bend": rig.rounded((bow_bend, 0, 0))}
+    frame[string_arm] = {"rotation": rig.rounded(rotation), "position": frame[string_arm]["position"], "bend": rig.rounded((bend, 0, 0))}
+    frame.update(legs_now)
+    return frame
+
+
+DRAW_MISSED = []  # quanto faltou para a mão chegar à corda em cada quadro gerado (px), para conferência
+
+
+def wall_draw(left_handed, walking):
+    """Segurando a corda puxada: parado, respira curto e a mão treme; andando, só as pernas se mexem."""
+    if walking:
+        ticks = range(WALK_TICKS + 1)
+        return {"animation_length": round(WALK_TICKS * 0.05, 4), "loop": True,
+                "bones": keyed([gm.fmt_time(k * 0.05) for k in ticks], [draw_frame(left_handed, walk_tick=k) for k in ticks])}
+    times, frames = [], []
+    for k in range(33):
+        time = k * 0.0625
+        frames.append(draw_frame(left_handed, lean=0.8 * (1 - math.cos(math.pi * time)) / 2,
+                                 tremor=DRAW_TREMOR * math.sin(8 * math.pi * time) * math.sin(math.pi * time / 2)))
+        times.append(gm.fmt_time(time))
+    return {"animation_length": 2, "loop": True, "bones": keyed(times, frames)}
 
 
 def approved(name):
@@ -264,6 +360,11 @@ def build():
             made[f"cover_wall_{name}_{side}"] = mirrored(animation) if mirror else animation
         for name, animation in (("idle", low_idle()), ("walk", low_walk())):
             made[f"cover_low_{name}_{side}"] = mirrored(animation) if mirror else animation
+    for name, walking in (("idle", False), ("walk", True)):
+        made[f"cover_draw_{name}_right"] = wall_draw(False, walking)
+        made[f"cover_draw_{name}_lh_right"] = wall_draw(True, walking)
+        made[f"cover_draw_{name}_left"] = mirrored(made[f"cover_draw_{name}_lh_right"])
+        made[f"cover_draw_{name}_lh_left"] = mirrored(made[f"cover_draw_{name}_right"])
     # Sair pela esquerda com o arco na direita é o par (outleft, rh) e, espelhado, (outright, lh).
     right, left = corner_aim(False), corner_aim(True)
     made["cover_corner_aim_outleft"] = right
@@ -283,7 +384,7 @@ def mirrored(animation):
             new[channel] = {}
             for time, value in keys.items():
                 x, y, z = value["vector"]
-                new[channel][time] = {"vector": [x, -y + 0.0, -z + 0.0] if channel == "rotation" else [-x + 0.0, y, z]}
+                new[channel][time] = {"vector": {"rotation": [x, -y + 0.0, -z + 0.0], "position": [-x + 0.0, y, z], "bend": [x, y, z]}[channel]}
         bones[swap.get(part, part)] = new
     return {"animation_length": animation["animation_length"], "loop": animation["loop"], "bones": bones}
 
@@ -305,7 +406,7 @@ def main():
         import json
         bb = json.loads(gm.BBMODEL.read_text(encoding="utf-8"))
         group_ids = {g["name"]: g["uuid"] for g in bb["groups"]}
-        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_wall_", "cover_low_", "cover_corner_"))]
+        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_wall_", "cover_low_", "cover_draw_", "cover_corner_"))]
         bb["animations"] += [gm.to_bbmodel(n, a, group_ids) for n, a in made.items()]
         gm.BBMODEL.write_text(json.dumps(bb, indent=1, separators=(",", ": "), ensure_ascii=False),
                               encoding="utf-8", newline="\n")

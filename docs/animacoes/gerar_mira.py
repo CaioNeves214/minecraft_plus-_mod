@@ -104,13 +104,13 @@ def write_json(name, animation):
 def to_bbmodel(name, animation, group_ids):
     animators = {}
     for bone, channels in animation["bones"].items():
-        keyframes = []
+        keyframes, elbow = [], []
         for channel, keys in channels.items():
             for time, value in sorted(keys.items(), key=lambda kv: float(kv[0])):
                 x, y, z = value["vector"]
-                x, y = (-x, -y) if channel == "rotation" else (-x, y)
-                keyframes.append({
-                    "channel": channel,
+                x, y = (-x, -y) if channel != "position" else (-x, y)
+                (elbow if channel == "bend" else keyframes).append({
+                    "channel": "rotation" if channel == "bend" else channel,
                     "data_points": [{"x": num(x), "y": num(y), "z": num(z)}],
                     "uuid": str(uuid.uuid4()),
                     "time": float(time),
@@ -118,6 +118,8 @@ def to_bbmodel(name, animation, group_ids):
                     "interpolation": "linear",
                 })
         animators[group_ids[bone]] = {"name": bone, "type": "bone", "keyframes": keyframes}
+        if elbow:  # o cotovelo é um grupo próprio no modelo
+            animators[group_ids[bone + "_bend"]] = {"name": bone + "_bend", "type": "bone", "keyframes": elbow}
     return {"uuid": str(uuid.uuid4()), "name": name, "loop": "loop" if animation.get("loop", True) else "once", "override": False,
             "length": animation["animation_length"], "snapping": 20, "selected": False, "animators": animators}
 

@@ -38,6 +38,9 @@ MAX_SHOULDER = 0.75
 MAX_GAP = 1.0
 MAX_AIM_GAP = 1.1                          # a mira aprovada (`cover_aim_idle`) já tem 1,02 no quadril
 MAX_FLOOR = 0.5
+MAX_HAND_IN = 1.5                          # px da mão dentro da cabeça ou do tronco (raspa na quina do peito ao passar)
+MAX_ELBOW_IN = 0.6                         # px que ele pode apontar para o meio do peito ou para cima
+MAX_ELBOW = 115                            # graus que um cotovelo dobra
 MAX_SLIP = 0.10
 MAX_LEG_OFFSET = 3.0                       # px do topo da perna ao centro da base do tronco (no plano do chão)
 MAX_STANCE = 6.0                           # px entre os pés numa pose parada
@@ -67,15 +70,21 @@ class Pose:
     def __init__(self, bones, time):
         self.time = time
         self.parts = {}
+        self.bend = {}
         for part in PARTS:
             channels = bones.get(part, {})
             rotation = sample(channels.get("rotation"), time)
             position = sample(channels.get("position"), time)
             self.parts[part] = (rig.matrix(rotation), rig.add(rig.PIVOT[part], position))
+            self.bend[part] = sample(channels.get("bend"), time)[0]
 
     def point(self, part, local):
         m, pivot = self.parts[part]
-        return rig.add(pivot, rig.apply(m, local))
+        return rig.add(pivot, rig.apply(m, self.elbow(part, local)))
+
+    def elbow(self, part, local):
+        """O ponto com o cotovelo dobrado (os do ombro ao cotovelo não mudam)."""
+        return rig.bent(self.bend[part], local) if self.bend[part] and local[1] < -rig.ELBOW else local
 
     def distance(self, point, part):
         """Distância de um ponto à caixa de uma parte (0 se estiver dentro)."""
@@ -84,6 +93,26 @@ class Pose:
         local = [sum(m[i][j] * d[i] for i in range(3)) for j in range(3)]  # a inversa de uma rotação é a transposta
         lo, hi = rig.BOX[part]
         return math.sqrt(sum(max(lo[k] - local[k], 0, local[k] - hi[k]) ** 2 for k in range(3)))
+
+    def depth(self, point, part):
+        """Quanto um ponto está dentro da caixa de uma parte (px; negativo ou 0 = fora)."""
+        m, pivot = self.parts[part]
+        d = rig.subtract(point, pivot)
+        local = [sum(m[i][j] * d[i] for i in range(3)) for j in range(3)]
+        lo, hi = rig.BOX[part]
+        return min(min(local[k] - lo[k], hi[k] - local[k]) for k in range(3))
+
+    def elbow_inward(self, arm):
+        """Quanto o cotovelo dobrado aponta para o meio do peito ou para cima, no espaço do tronco (px fora da reta
+        ombro-mão): um braço humano dobra para fora, para trás ou para baixo."""
+        centre = rig.arm_centre(arm)
+        points = [self.point(arm, (centre, y, 0)) for y in (0, -rig.ELBOW, -rig.HAND)]
+        m, _ = self.parts["torso"]
+        root, elbow, hand = ([sum(m[i][j] * p[i] for i in range(3)) for j in range(3)] for p in points)
+        line = rig.unit(rig.subtract(hand, root))
+        off = rig.subtract(elbow, root)
+        off = rig.subtract(off, rig.scale(line, rig.dot(off, line)))
+        return max(-off[0] * centre, off[1])
 
 
 def vector(value):
@@ -106,7 +135,7 @@ def sample(keys, time):
 def placement(name):
     """(tipo, lado): como a pose é posta no mundo. Lado +1 = direita de quem está de costas para a parede."""
     side = -1 if name.endswith("_left") else 1
-    if name.startswith(("cover_wall_idle_", "cover_wall_walk_", "cover_low_")):
+    if name.startswith(("cover_wall_idle_", "cover_wall_walk_", "cover_low_", "cover_draw_", "cover_trans_draw_", "cover_trans_undraw_")):
         return "perfil", side
     if name.startswith("cover_corner_"):
         return "quina", 1 if "_outleft" in name else -1  # de frente para a parede os lados trocam
@@ -133,7 +162,7 @@ def wall_depth(pose, kind, side, look):
         m, pivot = pose.parts[part]
         base = to_wall_frame(pivot, angle)
         for local in POINTS[part]:
-            away, along = to_wall_frame(rig.apply(m, local), own)
+            away, along = to_wall_frame(rig.apply(m, pose.elbow(part, local)), own)
             away, along = away + base[0], (along + base[1]) * side
             depth = -TO_WALL - away
             if kind == "quina":
@@ -146,7 +175,7 @@ def wall_depth(pose, kind, side, look):
 
 def walk_velocity(name):
     """Deslocamento do jogador por tick, nos eixos do corpo (esquerda, trás), ou None se não se aplica."""
-    if name.startswith(("cover_wall_walk_", "cover_low_walk_")):
+    if name.startswith(("cover_wall_walk_", "cover_low_walk_", "cover_draw_walk_")):
         side = -1 if name.endswith("_left") else 1
         off = math.radians((90 - BODY_ANGLE) * side)  # anda ao longo da parede, o corpo fica um pouco aberto
         return -WALK_SPEED * math.sin(off), -WALK_SPEED * math.cos(off)
@@ -223,6 +252,15 @@ def check(name, look):
     worst("ombro", MAX_SHOULDER, [
         (math.dist(p.point("torso", rig.subtract(rig.PIVOT[arm], rig.PIVOT["torso"])), p.parts[arm][1]),
          f"{arm} em {p.time:g}s") for p in poses for arm in ("right_arm", "left_arm")])
+    if "_draw_" in name or "_undraw_" in name:
+        # Mão e antebraço (a ponta do braço) não entram na cabeça nem no tronco, e o cotovelo só dobra para o lado certo.
+        forearms = [(p, arm, [v for v in POINTS[arm] if v[1] <= -7]) for p in poses for arm in ("right_arm", "left_arm")]
+        for label, body in (("mao na cabeca", "head"), ("mao no tronco", "torso")):
+            worst(label, MAX_HAND_IN, [(max(p.depth(p.point(arm, v), body) for v in points), f"{arm} em {p.time:g}s")
+                                       for p, arm, points in forearms])
+        worst("cotovelo", MAX_ELBOW, [(-p.bend[arm], f"{arm} em {p.time:g}s") for p, arm, _ in forearms])
+        worst("cotovelo p/ dentro", MAX_ELBOW_IN, [(p.elbow_inward(arm), f"{arm} em {p.time:g}s") for p, arm, _ in forearms])
+        worst("cotovelo ao contrario", 0.01, [(p.bend[arm], f"{arm} em {p.time:g}s") for p, arm, _ in forearms])
     worst("quadril", MAX_AIM_GAP if name.startswith("cover_trans_aim_") else MAX_GAP, [
         (min(p.distance(p.point(leg, v), "torso") for v in POINTS[leg] if v[1] >= -4), f"{leg} em {p.time:g}s")
         for p in poses for leg in LEGS])

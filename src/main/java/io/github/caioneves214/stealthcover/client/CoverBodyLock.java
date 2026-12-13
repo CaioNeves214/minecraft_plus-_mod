@@ -63,7 +63,7 @@ final class CoverBodyLock {
     private static final float HEAD_LEAD = 0.4F;
     /** Ticks the player must walk one way before the body turns to it. */
     private static final int SIDE_TICKS = 3;
-    /** Ticks a bow is drawn in place before the body lets go of the wall: by then a peek has begun where one is possible. */
+    /** Ticks of drawing before it counts as in place: by then a peek has begun where one is possible. */
     private static final int DRAW_IN_PLACE_TICKS = 4;
     /** Horizontal blocks per tick above which a player counts as moving. */
     static final double MOVE_SPEED = 0.02;
@@ -120,14 +120,19 @@ final class CoverBodyLock {
     }
 
     /**
-     * True while the player is side-on to the wall, standing (tall) or crouched (low). Not while drawing a bow where no
-     * peek is possible (a tall wall away from its corners): the string arm needs the free crouch, and the body follows
-     * the view as anywhere else.
+     * True while the player is side-on to the wall, standing (tall) or crouched (low). Behind a tall wall it stays so
+     * with a bow drawn ({@link #drawsInPlace}). Behind a low one with no room to rise the string arm needs the free
+     * crouch, and the body follows the view as anywhere else.
      */
     static boolean hugsWall(AbstractClientPlayer player) {
         PlayerCoverData data = ModAttachments.cover(player);
         return data.state() == CoverState.IN_COVER && data.wallNormal() != null
-                && !(isDrawing(player) && player.getTicksUsingItem() > DRAW_IN_PLACE_TICKS);
+                && !(data.lowCover() && drawsInPlace(player));
+    }
+
+    /** A bow is being drawn and no peek came of it: there is nowhere to aim from here. */
+    static boolean drawsInPlace(AbstractClientPlayer player) {
+        return isDrawing(player) && player.getTicksUsingItem() > DRAW_IN_PLACE_TICKS;
     }
 
     /** A bow or crossbow is being drawn (the use key held with a ranged weapon). */
