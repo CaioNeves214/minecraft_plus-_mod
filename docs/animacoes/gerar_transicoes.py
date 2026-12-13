@@ -32,6 +32,7 @@ import sys
 
 import gerar_mira as gm
 import gerar_parede as gp
+import gerar_pernas as legs
 import rig
 import verificar_poses as vp
 
@@ -77,7 +78,9 @@ def snapshot(bones, time=0.0):
     for part in PARTS:
         channels = bones.get(part, {})
         out[part] = {"rotation": list(vp.sample(channels.get("rotation"), time)),
-                     "position": list(vp.sample(channels.get("position"), time))}
+                     "position": list(vp.sample(channels.get("position"), time)),
+                     "bend": list(vp.sample(channels.get("bend"), time))}
+    out["feet"] = rig.feet_of(out)
     return out
 
 
@@ -87,31 +90,33 @@ def from_json(name, time=0.0):
     return snapshot(document["animations"][name]["bones"], time)
 
 
-NEUTRAL = {part: {"rotation": [0.0, 0.0, 0.0], "position": [0.0, 0.0, 0.0]} for part in PARTS}
-
-
-def sole_height(part, rotation, position):
-    """Altura da sola (px, o chão é 0) de uma perna com essa rotação e posição."""
-    return rig.PIVOT[part][1] + position[1] + rig.sole(rotation)
+NEUTRAL = snapshot({})
+# Trocando de lugar, um pé de cada vez sai do chão: (começo, fim) do passo do primeiro e do segundo, em fração da curva.
+STEPS = ((0.0, 0.5), (0.5, 1.0))
+LEAVE_STEPS = ((0.0, 0.42), (0.45, 0.85))   # saindo, os pés chegam antes de o corpo terminar de subir
+STEP_LIFT = 1.8        # quanto o pé sobe no passo (px); menos se ele anda pouco
 
 
 def lerp(a, b, s):
     return [p + (q - p) * s for p, q in zip(a, b)]
 
 
+def footstep(a, b, u):
+    """O pé entre `a` e `b` (x, altura, z), com `u` de 0 a 1: sobe e desce no caminho."""
+    u = min(1.0, max(0.0, u))
+    x, y, z = lerp(a, b, (1 - math.cos(math.pi * u)) / 2)
+    return x, y + min(STEP_LIFT, 0.6 * math.hypot(b[0] - a[0], b[2] - a[2])) * math.sin(math.pi * u), z
+
+
 def blend(source, target, s, s_arm):
-    """A pose entre `source` e `target`: tronco, cabeça, posição dos braços e pernas com `s`; rotação dos braços com `s_arm`."""
+    """Tronco e cabeça entre `source` e `target` com `s`; a rotação dos braços com `s_arm`, a posição com o tronco."""
     frame = {}
     for part in PARTS:
-        a, b = source[part], target[part]
-        position = lerp(a["position"], b["position"], s)
-        rotation = lerp(a["rotation"], b["rotation"], s_arm if part in ARMS else s)
         if part in LEGS:
-            # Os pés ficam onde a mistura das duas solas manda: a altura é refeita para a sola acompanhar.
-            wanted = (1 - s) * sole_height(part, a["rotation"], a["position"]) \
-                + s * sole_height(part, b["rotation"], b["position"])
-            position[1] += wanted - sole_height(part, rotation, position)
-        frame[part] = {"rotation": rounded(rotation), "position": rounded(position)}
+            continue
+        a, b = source[part], target[part]
+        frame[part] = {"rotation": rounded(lerp(a["rotation"], b["rotation"], s_arm if part in ARMS else s)),
+                       "position": rounded(lerp(a["position"], b["position"], s))}
     frame["head"].pop("rotation")  # a cabeça segue a câmera: nunca tem rotação
     return frame
 
@@ -120,15 +125,28 @@ def rounded(v):
     return [round(c, 2) + 0.0 for c in v]
 
 
-def clip(source, target, curve, lag=ARM_LAG):
-    """Animação de UMA passada de `source` a `target`, quadro a quadro, mais a pose final segurada."""
+def clip(source, target, curve, lag=ARM_LAG, first=None):
+    """Animação de UMA passada de `source` a `target`, quadro a quadro, mais a pose final segurada. `first` é a perna que dá
+    o primeiro passo (sem ela, a que tem mais chão a andar). Na chegada (`land`) o corpo ainda vem: os pés vão com ele."""
     points = CURVES[curve]
     ticks = points[-1][0]
+    start, end = source["feet"], target["feet"]
+    if first is None:
+        first = max(LEGS, key=lambda leg: math.dist(start[leg], end[leg]))
     frames, times = [], []
-    for k in range(ticks + HOLD_TICKS + 1):
+    # A chegada é rápida: meio tick entre as teclas, para a sola não afundar no meio do caminho.
+    part_tick = 0.5 if curve == "land" else 1
+    for k in [i * part_tick for i in range(round((ticks + HOLD_TICKS) / part_tick) + 1)]:
         s = smooth(points, k)
-        s_arm = smooth(points, k - lag)
-        frames.append(blend(source, target, s, s_arm))
+        feet = {}
+        for leg in LEGS:
+            if curve == "land":
+                x, y, z = lerp(start[leg], end[leg], min(1.0, s))
+                feet[leg] = (x, max(0.0, y), z)
+            else:
+                a, b = (LEAVE_STEPS if curve == "leave" else STEPS)[0 if leg == first else 1]
+                feet[leg] = footstep(start[leg], end[leg], (k / ticks - a) / (b - a))
+        frames.append(rig.stand(blend(source, target, s, smooth(points, k - lag)), feet))
         times.append(gm.fmt_time(k * TICK))
     return {"animation_length": round((ticks + HOLD_TICKS) * TICK, 4), "loop": False, "bones": gp.keyed(times, frames)}
 
@@ -142,7 +160,7 @@ RISE = {
     "lean": [(0, 0), (2, 5), (5, 9), (8, 0), (12, 0)],                        # graus a mais para a frente: o impulso
     "bow": [(0, 0), (3, 0.02), (6, 0.45), (9, 1.05), (11, 1)],                 # o arco vem de baixo, depois do corpo
     "string": [(0, 0), (4, 0.02), (7, 0.45), (10, 1.04), (12, 1)],             # a mão da corda chega por último
-    "steps": ((1, 4.5), (4, 7.5)),                                                 # (de, até) do passo de cada pé
+    "steps": ((1, 4.2), (4.4, 8)),                                                 # (de, até) do passo de cada pé
 }
 DROP_AIM = {
     "ticks": 10,
@@ -152,9 +170,6 @@ DROP_AIM = {
     "string": [(0, 0), (3, 0.75), (6, 1.04), (8, 1)],
     "steps": ((1, 4), (4, 7)),
 }
-STEP_LIFT = 1.6        # quanto o pé sobe no passo (px)
-STEP_KNEE = -10.0      # e quanto a perna vai à frente no meio dele (graus)
-
 
 def move(source, target, plan, first_leg, left_handed):
     """De `source` a `target` com os tempos de `plan`; `first_leg` é a perna que dá o primeiro passo."""
@@ -164,21 +179,20 @@ def move(source, target, plan, first_leg, left_handed):
         s = smooth(plan["body"], k)
         frame = {}
         for part in PARTS:
+            if part in LEGS:
+                continue
             a, b = source[part], target[part]
             turn = smooth(plan["bow" if part == bow else "string"], k) if part in ARMS else s
             frame[part] = {"rotation": lerp(a["rotation"], b["rotation"], turn),
                            "position": lerp(a["position"], b["position"], s)}
-        for part in LEGS:
-            start, end = plan["steps"][0 if part == first_leg else 1]
-            u = min(1.0, max(0.0, (k - start) / (end - start)))
-            glide, up = (1 - math.cos(math.pi * u)) / 2, math.sin(math.pi * u)
-            a, b = source[part], target[part]
-            rotation = lerp(a["rotation"], b["rotation"], glide)
-            rotation[0] += STEP_KNEE * up
-            frame[part] = rig.leg(rotation, hip=lerp(a["position"], b["position"], glide), lift=STEP_LIFT * up)
         hip = rig.add(rig.add(rig.PIVOT["torso"], frame["torso"]["position"]),
                       rig.rotate(frame["torso"]["rotation"], (0, -12, 0)))
         frame = rig.turn_upper(frame, (smooth(plan["lean"], k), 0, 0), hip)
+        feet = {}
+        for part in LEGS:
+            start, end = plan["steps"][0 if part == first_leg else 1]
+            feet[part] = footstep(source["feet"][part], target["feet"][part], (k - start) / (end - start))
+        rig.stand(frame, feet)
         frames.append(frame)
         times.append(gm.fmt_time(k * TICK))
     return {"animation_length": round((plan["ticks"] + HOLD_TICKS) * TICK, 4), "loop": False,
@@ -224,17 +238,17 @@ def draw_clip(plan, left_handed, walking):
 # Derrapagem: o corpo freia de pé. O tronco vai um pouco para trás, uma perna firme à frente e a outra atrás, os braços
 # abertos para o equilíbrio. Balança de leve a cada 0,1 s (a poeira).
 SKID_LEAN = -6.0
-SKID_DROP = 3.0
-SKID_FRONT = -36.0
-SKID_BACK = 16.0
+SKID_DROP = 4.0
+SKID_FRONT = -6.4                   # o pé que freia, à frente, e o de trás, com o joelho dobrado (z, px)
+SKID_BACK = 2.6
 SKID_ARM = (-32.0, 0.0, 26.0)       # braço direito: à frente e aberto (o esquerdo é o espelho)
 
 # Corrida curta até a parede (V andando): tronco mais ereto que o `cover_dash`, passos largos.
 RUN_TICKS = 8
 RUN_LEAN = 24.0
 RUN_DROP = 4.0
-RUN_LEG = 36.0
-RUN_LIFT = 2.0
+RUN_FRONT, RUN_BACK = -6.0, 6.5     # de onde a onde o pé pisa (z, px)
+RUN_LIFT = 3.6                       # e quanto o calcanhar sobe atrás
 RUN_ARM = 30.0
 RUN_BOB = 0.6
 
@@ -246,27 +260,23 @@ def enter_wall_slide():
         frame = rig.upper(lean=(SKID_LEAN + wobble, 0, 0), hip=(0, -SKID_DROP + 0.2 * wobble, 0),
                           right_arm=(SKID_ARM[0] + 3 * wobble, SKID_ARM[1], SKID_ARM[2]),
                           left_arm=(SKID_ARM[0] - 3 * wobble, SKID_ARM[1], -SKID_ARM[2]))
-        frame["left_leg"] = rig.leg((SKID_FRONT, 0, -3), hip=(0.15, 0, 0), lift=gp.FLOOR)
-        frame["right_leg"] = rig.leg((SKID_BACK, 0, 3), hip=(-0.15, 0, 0), lift=gp.FLOOR)
+        rig.stand(frame, {"left_leg": (2.7, 0, SKID_FRONT), "right_leg": (-2.8, 0, SKID_BACK)})
         frames.append(frame)
     return {"animation_length": 0.4, "loop": True, "bones": gp.keyed(times, frames)}
 
 
 def enter_wall_dash():
-    times = [gm.fmt_time(k * TICK) for k in range(RUN_TICKS + 1)]
+    steps = [k / 2 for k in range(RUN_TICKS * 2 + 1)]
+    times = [gm.fmt_time(k * TICK) for k in steps]
     frames = []
-    for k in range(RUN_TICKS + 1):
+    for k in steps:
         p = (k % RUN_TICKS) / RUN_TICKS
         phase = 2 * math.pi * p
-        right = RUN_LEG * math.sin(phase)           # X negativo = para a frente
-        left = -right
-        lift_right = RUN_LIFT * max(0.0, -math.cos(phase))   # a perna que avança é a que sobe
-        lift_left = RUN_LIFT * max(0.0, math.cos(phase))
-        swing = RUN_ARM * math.sin(phase)
+        swing = RUN_ARM * math.sin(phase)           # cada braço com a perna do outro lado
         frame = rig.upper(lean=(RUN_LEAN, 0, 0), hip=(0, -RUN_DROP + RUN_BOB * math.cos(2 * phase), 0),
                           right_arm=(-swing, 0, 4), left_arm=(swing, 0, -4))
-        frame["right_leg"] = rig.leg((right, 0, 3), hip=(-0.15, 0, 0), lift=gp.FLOOR + lift_right)
-        frame["left_leg"] = rig.leg((left, 0, -3), hip=(0.15, 0, 0), lift=gp.FLOOR + lift_left)
+        rig.stand(frame, {part: (rig.side_of(part) * 2.2, *legs.run_foot(p + start, RUN_FRONT, RUN_BACK, RUN_LIFT))
+                          for part, start in (("right_leg", 0.25), ("left_leg", 0.75))})
         frames.append(frame)
     return {"animation_length": round(RUN_TICKS * TICK, 4), "loop": True, "bones": gp.keyed(times, frames)}
 
@@ -281,20 +291,25 @@ def build():
     corner = {(out, hand): snapshot(walls[f"cover_corner_aim_{out}{hand}"]["bones"])
               for out in ("outleft", "outright") for hand in ("", "_lh")}
     low_idle = {side: snapshot(walls[f"cover_low_idle_{side}"]["bones"]) for side in ("left", "right")}
-    slide, dash = from_json("cover_enter_slide"), from_json("cover_dash")
-    wall_slide, wall_dash = snapshot(made["cover_enter_wall_slide"]["bones"]), snapshot(made["cover_enter_wall_dash"]["bones"])
+    # A corrida termina na passada que já tem à frente o pé da frente da pose de chegada: o passo só continua.
+    front_step = {"right": 0.2, "left": 0.0}
+    slide = {side: from_json("cover_enter_slide") for side in front_step}
+    dash = {side: from_json("cover_dash", time) for side, time in front_step.items()}
+    wall_slide = {side: snapshot(made["cover_enter_wall_slide"]["bones"]) for side in front_step}
+    wall_dash = {side: snapshot(made["cover_enter_wall_dash"]["bones"], (time + 0.3) % 0.4) for side, time in front_step.items()}
 
     for name, source in (("slide", slide), ("dash", dash)):
         for side in ("left", "right"):
-            made[f"cover_trans_land_low_{name}_{side}"] = clip(source, low_idle[side], "land")
+            made[f"cover_trans_land_low_{name}_{side}"] = clip(source[side], low_idle[side], "land")
     for name, source in (("slide", wall_slide), ("dash", wall_dash)):
         for side in ("left", "right"):
-            made[f"cover_trans_land_wall_{name}_{side}"] = clip(source, wall_idle[side], "land")
+            made[f"cover_trans_land_wall_{name}_{side}"] = clip(source[side], wall_idle[side], "land")
     for side in ("left", "right"):
+        front = "left_leg" if side == "right" else "right_leg"   # subindo, o pé de baixo do quadril só sai quando há altura
         made[f"cover_trans_wall_to_crouch_{side}"] = clip(wall_idle[side], low_idle[side], "drop")
-        made[f"cover_trans_crouch_to_wall_{side}"] = clip(low_idle[side], wall_idle[side], "rise")
+        made[f"cover_trans_crouch_to_wall_{side}"] = clip(low_idle[side], wall_idle[side], "rise", first=front)
         made[f"cover_trans_exit_wall_{side}"] = clip(wall_idle[side], NEUTRAL, "leave")
-        made[f"cover_trans_exit_low_{side}"] = clip(low_idle[side], NEUTRAL, "leave")
+        made[f"cover_trans_exit_low_{side}"] = clip(low_idle[side], NEUTRAL, "leave", first=front)
         outer, inner = ("left_leg", "right_leg") if side == "right" else ("right_leg", "left_leg")
         for hand in ("", "_lh"):
             aim = from_json("cover_aim_idle" + hand)
@@ -326,14 +341,7 @@ def main():
             path.unlink()
             print("removido", path.name)
     if "--bbmodel" in sys.argv:
-        import json
-        bb = json.loads(gm.BBMODEL.read_text(encoding="utf-8"))
-        group_ids = {g["name"]: g["uuid"] for g in bb["groups"]}
-        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_trans_", "cover_enter_wall_"))]
-        bb["animations"] += [gm.to_bbmodel(n, a, group_ids) for n, a in made.items()]
-        gm.BBMODEL.write_text(json.dumps(bb, indent=1, separators=(",", ": "), ensure_ascii=False),
-                              encoding="utf-8", newline="\n")
-        print("bbmodel atualizado")
+        gm.write_bbmodel(made, lambda name: name.startswith(("cover_trans_", "cover_enter_wall_")))
 
 
 if __name__ == "__main__":

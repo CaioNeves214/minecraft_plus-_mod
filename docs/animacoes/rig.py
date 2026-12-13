@@ -149,7 +149,7 @@ def rounded(v):
 
 
 # --- cotovelo -------------------------------------------------------------------------------------------------------
-# O canal `bend` (graus) dobra o antebraço no meio do braço (`client/ElbowBend` no jogo, `<braço>_bend` no Blockbench).
+# O canal `bend` (graus) dobra o antebraço no meio do braço (`client/LimbBend` no jogo, `<braço>_bend` no Blockbench).
 # Negativo = antebraço para a frente, o sinal da rotação X do braço.
 ELBOW = 4              # do pivô do ombro ao cotovelo (px)
 HAND = 9               # e ao centro da mão
@@ -215,3 +215,169 @@ def reach(part, shoulder, target, pole, max_bend=115.0):
         m = tuple(tuple(sum(world[k][i] * local[k][j] for k in range(3)) for j in range(3)) for i in range(3))
     there = add(add(shoulder, apply(m, offset)), apply(m, hand))
     return euler(m), -flex, math.dist(there, target)
+
+
+# --- joelho ---------------------------------------------------------------------------------------------------------
+# O `bend` de uma perna dobra a canela no meio dela (`client/LimbBend` no jogo, `<perna>_bend` no Blockbench). Positivo =
+# canela para trás, o único lado para onde um joelho dobra. No jogo o tornozelo desfaz a inclinação da canela e o pé fica
+# reto no chão até `ANKLE_FORWARD` graus, o quanto um tornozelo dobra; dali o calcanhar sobe junto com a canela. Para trás
+# (a perna estendida à frente) são `ANKLE_BACK`, e dali sobe a ponta do pé. (No Blockbench não há tornozelo.)
+LEGS = ("right_leg", "left_leg")
+KNEE = 6
+ANKLE = 10
+ANKLE_FORWARD, ANKLE_BACK = 40.0, 30.0
+ROLL_FROM, ROLL_UNTIL = 65.0, 90.0   # canela quase deitada: o pé deixa de ficar nivelado de lado
+MAX_KNEE = 120.0       # graus; mais que isso e a coxa e a canela não cabem uma na outra
+SOFT_KNEE = 12.0        # e o mínimo: com o corpo abaixado um joelho nunca trava
+HIP_X = 1.9            # do meio do tronco ao eixo de cada perna, dobrada (0,1 px para dentro: as faces não coincidem)
+HIP_INSET = 1.5        # quanto o topo da perna entra no tronco, com o corpo abaixado (some com ele de pé)
+HIP_BACK = 1.0         # e quanto vai para trás com o tronco deitado para a frente (px)
+KNEES_OUT = 0.12       # os joelhos abrem um pouco, na direção dos pés
+
+
+def side_of(part):
+    """+1 para o lado esquerdo do corpo (+X), -1 para o direito."""
+    return 1.0 if part.startswith("left") else -1.0
+
+
+def shin_lean(rotation, bend):
+    return rotation[0] + bend
+
+
+def heel_lift(lean):
+    """A inclinação que sobra para o pé (graus): positiva, calcanhar no alto; negativa, ponta do pé no alto."""
+    return lean - min(ANKLE_FORWARD, max(-ANKLE_BACK, lean))
+
+
+def ankle_turn(rotation, bend):
+    """A matriz do tornozelo: desfaz a inclinação da canela para a frente e para o lado, e o pé fica reto no chão. Com a
+    canela muito inclinada, menos: o calcanhar sobe."""
+    lean = shin_lean(rotation, bend)
+    level = min(1.0, max(0.0, (ROLL_UNTIL - abs(lean)) / (ROLL_UNTIL - ROLL_FROM)))  # de lado, mesmo na ponta do pé
+    m = matrix((-lean, 0, 0))
+    for turn in ((0, -rotation[1], 0), (0, 0, -rotation[2] * level), (0, rotation[1], 0), (heel_lift(lean), 0, 0)):
+        n = matrix(turn)
+        m = tuple(tuple(sum(m[i][k] * n[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+    return m
+
+
+def limb(part, rotation, bend, v):
+    """Um ponto da caixa reta de um braço ou perna (em relação ao pivô, sem rotação) com a junta dobrada."""
+    joint = KNEE if part in LEGS else ELBOW
+    if not bend or v[1] >= -joint:
+        return v
+    x, y, z = v
+    if part in LEGS and y < -ANKLE:
+        x, y, z = apply(ankle_turn(rotation, bend), (x, y + ANKLE, z))
+        y -= ANKLE
+    x, y, z = rotate((bend, 0, 0), (x, y + joint, z))
+    return x, y - joint, z
+
+
+def limb_point(part, pose, v):
+    """O mesmo ponto no mundo; `pose` = {rotation, position, bend} da parte."""
+    rotation, bend = pose.get("rotation", (0, 0, 0)), pose.get("bend", (0,))[0]
+    return add(add(PIVOT[part], pose.get("position", (0, 0, 0))), rotate(rotation, limb(part, rotation, bend, v)))
+
+
+SOLE_CORNERS = [(x, -LEG, z) for x in (-2, 2) for z in (-2, 2)]
+
+
+def foot_of(part, pose):
+    """(x, altura do ponto mais baixo da sola, z) do pé."""
+    x, _, z = limb_point(part, pose, (0, -LEG, 0))
+    return x, min(limb_point(part, pose, c)[1] for c in SOLE_CORNERS), z
+
+
+def plant(torso, part, foot, knees_out=KNEES_OUT):
+    """A perna que vai do quadril de `torso` ({rotation, position}) ao pé `foot` = (x, altura da sola, z).
+
+    Devolve ({rotation, position, bend}, falta). Um pé longe demais fica mais perto, e um perto demais, mais à frente, sem
+    sair da altura pedida; `falta` é esse tanto (px).
+
+    O tornozelo depende da inclinação da canela (que levanta o calcanhar) e ela depende dele: procura-se a inclinação que
+    fecha. Com o pé atrás do quadril pode haver duas; vale a maior, joelho dobrado e calcanhar alto, e nunca a outra, para o
+    joelho não saltar de uma para a outra entre dois quadros."""
+    side = side_of(part)
+    neck = add(PIVOT["torso"], torso["position"])
+    base = add(neck, rotate(torso["rotation"], (0, -12, 0)))
+    low = min(1.0, max(0.0, (12 - base[1]) / 2))
+    joint = add(neck, rotate(torso["rotation"], (side * (2 - (2 - HIP_X) * low), -12, 0)))
+    # Para cima, e não ao longo do tronco, e um pouco atrás: com o corpo inclinado é a coxa que fecha o quadril por trás.
+    hip = add(joint, (0, HIP_INSET * low, HIP_BACK * low * max(0.0, math.sin(math.radians(torso["rotation"][0])))))
+    forward = rotate((0, torso["rotation"][1], 0), (side * knees_out, 0, -1))
+    shin, sole = ANKLE - KNEE, LEG - ANKLE
+
+    def reach_of(flex):
+        return math.sqrt(KNEE ** 2 + shin ** 2 + 2 * KNEE * shin * math.cos(math.radians(flex)))
+
+    longest, closest = reach_of(SOFT_KNEE * low), reach_of(MAX_KNEE)
+
+    def solve(lean):
+        """A perna com o tornozelo onde uma canela inclinada `lean` graus o põe."""
+        heel = math.radians(heel_lift(lean))
+        ankle = [foot[0], foot[1] + 2 * math.sin(abs(heel)) + sole * math.cos(heel), foot[2] - sole * math.sin(heel)]
+        line = subtract(ankle, hip)
+        length = math.sqrt(dot(line, line))
+        for limit, wrong in ((longest, length > longest), (closest, length < closest)):
+            if wrong:  # o pé anda no chão até caber
+                depth = math.sqrt(max(0.0, limit ** 2 - line[0] ** 2 - line[1] ** 2))
+                ankle[2] = hip[2] + (depth if line[2] > 0 and limit == longest else -depth)
+                line = subtract(ankle, hip)
+                length = min(longest, max(closest, math.sqrt(dot(line, line))))
+        cosine = (length ** 2 - KNEE ** 2 - shin ** 2) / (2 * KNEE * shin)
+        flex = math.degrees(math.acos(max(-1.0, min(1.0, cosine))))
+        end = rotate((flex, 0, 0), (0, -shin, 0))
+        own = unit((0, end[1] - KNEE, end[2]))
+        along = unit(line)
+        pole = unit(subtract(forward, scale(along, dot(forward, along))))
+        front = unit(subtract((0, 0, -1), scale(own, -own[2])))
+        world, local = (along, pole, cross(along, pole)), (own, front, cross(own, front))
+        m = tuple(tuple(sum(world[k][i] * local[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+        return {"rotation": euler(m), "position": list(subtract(hip, PIVOT[part])), "bend": [flex, 0, 0]}
+
+    def excess(lean):
+        pose = solve(lean)
+        return shin_lean(pose["rotation"], pose["bend"][0]) - lean
+
+    high = 130.0
+    while high > -90 and excess(high - 2) < 0:
+        high -= 2
+    under = high - 2
+    for _ in range(30):
+        middle = (under + high) / 2
+        if excess(middle) < 0:
+            high = middle
+        else:
+            under = middle
+    pose = solve(high)
+    return {channel: rounded(v) for channel, v in pose.items()}, math.dist(foot_of(part, pose), foot)
+
+
+MISSED = []  # (falta, perna) de cada perna gerada, para conferência
+
+
+def stand(frame, feet, knees_out=KNEES_OUT):
+    """Põe as pernas em `frame` (que já tem o tronco), com os pés em `feet` = {perna: (x, altura, z)}."""
+    for part in LEGS:
+        frame[part], missed = plant(frame["torso"], part, feet[part], knees_out)
+        MISSED.append((missed, part))
+    return frame
+
+
+def feet_of(frame):
+    return {part: foot_of(part, frame[part]) for part in LEGS}
+
+
+def hip_of(frame):
+    """O meio da base do tronco."""
+    return add(add(PIVOT["torso"], frame["torso"]["position"]), rotate(frame["torso"]["rotation"], (0, -12, 0)))
+
+
+def lower(frame, shift=(0, 0, 0), lean=0.0):
+    """O tronco, a cabeça e os braços de uma pose pronta, deslocados `shift` px e inclinados mais `lean` graus no quadril."""
+    out = turn_upper(frame, (lean, 0, 0), hip_of(frame))
+    for part in ("torso", "head", "right_arm", "left_arm"):
+        out[part] = {**frame[part], **out[part]}
+        out[part]["position"] = rounded(add(out[part]["position"], shift))
+    return out

@@ -32,6 +32,10 @@ RAISE = 3.0
 # Velocidade de andar mirando em relação a andar agachado (igual a CoverMovementHandler.AIM_SPEED_SCALE).
 AIM_SPEED_SCALE = 0.5
 
+# Pés parado mirando: o do lado do arco à frente, o outro atrás (valores com o arco na direita; x, z em px).
+AIM_FEET = {"right_leg": (-2.9, 0, -3.8), "left_leg": (3.0, 0, 0.6)}
+GAIT_SHIFT = 2.0       # os passos originais, sob o quadril (px)
+
 # nome do passo -> animação de passo de onde vêm as pernas (None = parado, usa as pernas do peek)
 GAITS = {
     "idle": None,
@@ -78,16 +82,27 @@ def build(peek, gait_source, left_handed):
         if not idle:
             position = {"0": position["0"]}
         bones[bone] = {"rotation": {"0": {"vector": [x, y, z]}}, "position": raised(position)}
-    # Pernas: as do peek, ou o ciclo de passo mais lento.
-    for bone in ("right_leg", "left_leg"):
-        if idle:
-            bones[bone] = copy.deepcopy(peek["bones"][bone])
-        else:
-            scaled = {}
-            for channel, keys in gait_source["bones"][bone].items():
-                scaled[channel] = {fmt_time(float(t) / AIM_SPEED_SCALE): copy.deepcopy(v) for t, v in keys.items()}
-            bones[bone] = scaled
     return bones
+
+
+def with_legs(bones, length, gait, left_handed):
+    """As pernas sob o tronco já pronto: os pés parados, ou o caminho dos pés do passo original, mais lento."""
+    import gerar_parede as gp
+    import gerar_pernas as legs
+    import rig
+    step = 0.25 if gait is None else 0.05
+    times = [round(k * step, 4) for k in range(round(length / step) + 1)]
+    frames = []
+    for t in times:
+        if gait is None:
+            feet = AIM_FEET if not left_handed else {
+                "right_leg": (-AIM_FEET["left_leg"][0], *AIM_FEET["left_leg"][1:]),
+                "left_leg": (-AIM_FEET["right_leg"][0], *AIM_FEET["right_leg"][1:])}
+        else:
+            feet = {part: (x, y, z + GAIT_SHIFT) for part, (x, y, z) in legs.base_feet(gait, t % length * AIM_SPEED_SCALE).items()}
+        torso = legs.pose_at({"bones": {"torso": bones["torso"]}}, t)
+        frames.append({part: pose for part, pose in rig.stand(torso, feet).items() if part in rig.LEGS})
+    return {**bones, **gp.keyed([fmt_time(t) for t in times], frames)}
 
 
 def fmt_time(t):
@@ -129,15 +144,27 @@ def num(value):
     return "0" if value == 0 else str(value)
 
 
+def write_bbmodel(made, ours):
+    """Troca no `.bbmodel` as animações cujo nome passa em `ours` pelas de `made`."""
+    bb = json.loads(BBMODEL.read_text(encoding="utf-8"))
+    group_ids = {g["name"]: g["uuid"] for g in bb["groups"]}
+    bb["animations"] = [a for a in bb["animations"] if not ours(a["name"])]
+    bb["animations"] += [to_bbmodel(n, a, group_ids) for n, a in made.items()]
+    BBMODEL.write_text(json.dumps(bb, indent=1, separators=(",", ": "), ensure_ascii=False), encoding="utf-8", newline="\n")
+    print("bbmodel atualizado")
+
+
 def main():
+    import gerar_pernas as legs
     _, peek = load("cover_peek")
     sources = {gait: (load(src)[1] if src else None) for gait, src in GAITS.items()}
     made = {}
     for gait, source in sources.items():
         for left_handed in (False, True):
             name = f"cover_aim_{gait}" + ("_lh" if left_handed else "")
-            length = peek["animation_length"] if source is None else round(source["animation_length"] / AIM_SPEED_SCALE, 4)
-            animation = {"animation_length": length, "loop": True, "bones": build(peek, source, left_handed)}
+            length = peek["animation_length"] if source is None else round(legs.base(GAITS[gait])["animation_length"] / AIM_SPEED_SCALE, 4)
+            bones = with_legs(build(peek, source, left_handed), length, GAITS[gait], left_handed)
+            animation = {"animation_length": length, "loop": True, "bones": bones}
             write_json(name, animation)
             made[name] = animation
             print(name)
@@ -145,13 +172,7 @@ def main():
         old.unlink()
         print("removido", old.name)
     if "--bbmodel" in sys.argv:
-        bb = json.loads(BBMODEL.read_text(encoding="utf-8"))
-        group_ids = {g["name"]: g["uuid"] for g in bb["groups"]}
-        bb["animations"] = [a for a in bb["animations"] if not a["name"].startswith(("cover_aim_", "cover_peek_aim"))]
-        bb["animations"] += [to_bbmodel(n, a, group_ids) for n, a in made.items()]
-        BBMODEL.write_text(json.dumps(bb, indent=1, separators=(",", ": "), ensure_ascii=False),
-                           encoding="utf-8", newline="\n")
-        print("bbmodel atualizado")
+        write_bbmodel(made, lambda name: name.startswith(("cover_aim_", "cover_peek_aim")))
 
 
 if __name__ == "__main__":

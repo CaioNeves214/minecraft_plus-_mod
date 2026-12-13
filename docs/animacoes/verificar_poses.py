@@ -39,6 +39,7 @@ MAX_GAP = 1.0
 MAX_AIM_GAP = 1.1                          # a mira aprovada (`cover_aim_idle`) já tem 1,02 no quadril
 MAX_FLOOR = 0.5
 MAX_HAND_IN = 1.5                          # px da mão dentro da cabeça ou do tronco (raspa na quina do peito ao passar)
+MAX_KNEE = rig.MAX_KNEE + 0.5              # graus que um joelho dobra
 MAX_ELBOW_IN = 0.6                         # px que ele pode apontar para o meio do peito ou para cima
 MAX_ELBOW = 115                            # graus que um cotovelo dobra
 MAX_SLIP = 0.10
@@ -71,20 +72,22 @@ class Pose:
         self.time = time
         self.parts = {}
         self.bend = {}
+        self.rotation = {}
         for part in PARTS:
             channels = bones.get(part, {})
             rotation = sample(channels.get("rotation"), time)
             position = sample(channels.get("position"), time)
             self.parts[part] = (rig.matrix(rotation), rig.add(rig.PIVOT[part], position))
+            self.rotation[part] = rotation
             self.bend[part] = sample(channels.get("bend"), time)[0]
 
     def point(self, part, local):
         m, pivot = self.parts[part]
-        return rig.add(pivot, rig.apply(m, self.elbow(part, local)))
+        return rig.add(pivot, rig.apply(m, self.jointed(part, local)))
 
-    def elbow(self, part, local):
-        """O ponto com o cotovelo dobrado (os do ombro ao cotovelo não mudam)."""
-        return rig.bent(self.bend[part], local) if self.bend[part] and local[1] < -rig.ELBOW else local
+    def jointed(self, part, local):
+        """O ponto com o cotovelo ou o joelho dobrado (da junta para cima nada muda)."""
+        return rig.limb(part, self.rotation[part], self.bend[part], local)
 
     def distance(self, point, part):
         """Distância de um ponto à caixa de uma parte (0 se estiver dentro)."""
@@ -101,6 +104,16 @@ class Pose:
         local = [sum(m[i][j] * d[i] for i in range(3)) for j in range(3)]
         lo, hi = rig.BOX[part]
         return min(min(local[k] - lo[k], hi[k] - local[k]) for k in range(3))
+
+    def knee_backward(self, leg):
+        """Quanto o joelho sai para trás da reta quadril-tornozelo (px): o de uma pessoa só vai para a frente."""
+        hip, knee, ankle = (self.point(leg, (0, y, 0)) for y in (0, -rig.KNEE, -rig.ANKLE))
+        line = rig.unit(rig.subtract(ankle, hip))
+        off = rig.subtract(knee, hip)
+        off = rig.subtract(off, rig.scale(line, rig.dot(off, line)))
+        m, _ = self.parts["torso"]
+        ahead = (-m[0][2], 0, -m[2][2])
+        return -rig.dot(off, ahead)
 
     def elbow_inward(self, arm):
         """Quanto o cotovelo dobrado aponta para o meio do peito ou para cima, no espaço do tronco (px fora da reta
@@ -162,7 +175,7 @@ def wall_depth(pose, kind, side, look):
         m, pivot = pose.parts[part]
         base = to_wall_frame(pivot, angle)
         for local in POINTS[part]:
-            away, along = to_wall_frame(rig.apply(m, pose.elbow(part, local)), own)
+            away, along = to_wall_frame(rig.apply(m, pose.jointed(part, local)), own)
             away, along = away + base[0], (along + base[1]) * side
             depth = -TO_WALL - away
             if kind == "quina":
@@ -261,6 +274,10 @@ def check(name, look):
         worst("cotovelo", MAX_ELBOW, [(-p.bend[arm], f"{arm} em {p.time:g}s") for p, arm, _ in forearms])
         worst("cotovelo p/ dentro", MAX_ELBOW_IN, [(p.elbow_inward(arm), f"{arm} em {p.time:g}s") for p, arm, _ in forearms])
         worst("cotovelo ao contrario", 0.01, [(p.bend[arm], f"{arm} em {p.time:g}s") for p, arm, _ in forearms])
+    bent = [(p, leg) for p in poses for leg in LEGS]
+    worst("joelho", MAX_KNEE, [(p.bend[leg], f"{leg} em {p.time:g}s") for p, leg in bent])
+    worst("joelho ao contrario", 0.01, [(-p.bend[leg], f"{leg} em {p.time:g}s") for p, leg in bent])
+    worst("joelho p/ tras", 0.01, [(p.knee_backward(leg), f"{leg} em {p.time:g}s") for p, leg in bent])
     worst("quadril", MAX_AIM_GAP if name.startswith("cover_trans_aim_") else MAX_GAP, [
         (min(p.distance(p.point(leg, v), "torso") for v in POINTS[leg] if v[1] >= -4), f"{leg} em {p.time:g}s")
         for p in poses for leg in LEGS])
@@ -314,8 +331,7 @@ def main():
         else:
             names.append(argument.removesuffix(".json"))
     if not names:
-        names = sorted(p.stem for p in DIR.glob("cover_*.json")
-                       if placement(p.stem)[0] or p.stem.startswith(("cover_trans_", "cover_enter_wall_")))
+        names = sorted(p.stem for p in DIR.glob("cover_*.json"))
         if not names:
             sys.exit("nenhuma cover_wall_idle/walk_* ou cover_corner_* em " + str(DIR))
     failed = False

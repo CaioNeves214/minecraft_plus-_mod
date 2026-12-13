@@ -5,8 +5,9 @@ import io.github.caioneves214.stealthcover.cover.CoverMovementHandler;
 import io.github.caioneves214.stealthcover.cover.CoverState;
 import io.github.caioneves214.stealthcover.cover.CoverTrack;
 import io.github.caioneves214.stealthcover.cover.PlayerCoverData;
-import net.minecraft.client.player.Input;
 import io.github.caioneves214.stealthcover.network.CoverActionPayload;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
@@ -30,7 +31,11 @@ final class CoverClientMovement {
 
     /** The player was already steering away from the wall on the previous tick. */
     private static boolean wasLeaving;
-    /** State {@link #wasLeaving} was read in; another one starts over. NONE when there is nothing to compare with. */
+    /** The jump key was already down on the previous tick. */
+    private static boolean wasJumping;
+    /** The press of the jump key that left cover is still down: it doesn't jump too, the next one does. */
+    private static boolean jumpSpent;
+    /** State {@link #wasLeaving} and {@link #wasJumping} were read in; another one starts over. NONE when there is nothing to compare with. */
     private static CoverState trackedState = CoverState.NONE;
 
     private CoverClientMovement() {}
@@ -38,6 +43,11 @@ final class CoverClientMovement {
     static void onMovementInput(MovementInputUpdateEvent event) {
         if (!(event.getEntity() instanceof LocalPlayer player) || !ModAttachments.stateOf(player).isInCover()) {
             trackedState = CoverState.NONE;
+            jumpPressed(); // presses made outside cover don't count in it
+            jumpSpent &= event.getInput().jumping;
+            if (jumpSpent) {
+                event.getInput().jumping = false;
+            }
             return;
         }
         PlayerCoverData data = ModAttachments.cover(player);
@@ -71,7 +81,7 @@ final class CoverClientMovement {
     }
 
     /**
-     * Pressing the key that walks away from the wall (S facing it, W with the back to it) leaves cover. It fires
+     * Pressing the key that walks away from the wall (S facing it, W with the back to it) or jump leaves cover. It fires
      * once per press, and a key already held when cover begins doesn't count, so entering never bounces out.
      * While aiming the view is rarely square to the wall and the player must always be able to step back out of it, so
      * there the back key alone is enough; the weapon stays drawn.
@@ -81,16 +91,30 @@ final class CoverClientMovement {
         boolean peeking = data.state() == CoverState.PEEKING;
         if (data.state() != CoverState.IN_COVER && !peeking || data.wallNormal() == null) {
             trackedState = CoverState.NONE;
+            jumpPressed();
             return;
         }
         double toward = towardWall(player, data.wallNormal(), input.leftImpulse, input.forwardImpulse);
         boolean leaving = toward < -LEAVE_ALIGNMENT
                 || peeking && input.forwardImpulse < 0 && toward < BACK_INTO_WALL;
-        if (trackedState == data.state() && leaving && !wasLeaving) {
+        boolean jumping = input.jumping;
+        boolean jumped = (jumpPressed() || jumping) && !wasJumping;
+        if (trackedState == data.state() && (leaving && !wasLeaving || jumped)) {
+            jumpSpent = jumping;
             PacketDistributor.sendToServer(new CoverActionPayload(CoverActionPayload.Action.LEAVE_COVER));
         }
         wasLeaving = leaving;
+        wasJumping = jumping;
         trackedState = data.state();
+    }
+
+    /** The jump key was pressed since the last call, even if it was let go within the tick (a quick tap). */
+    private static boolean jumpPressed() {
+        boolean pressed = false;
+        while (Minecraft.getInstance().options.keyJump.consumeClick()) {
+            pressed = true;
+        }
+        return pressed;
     }
 
     /** How squarely the input points at the wall: 1 straight at it, -1 straight away, 0 along it or no input. */

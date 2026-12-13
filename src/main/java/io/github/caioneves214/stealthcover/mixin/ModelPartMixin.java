@@ -2,7 +2,7 @@ package io.github.caioneves214.stealthcover.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import io.github.caioneves214.stealthcover.client.ElbowBend;
+import io.github.caioneves214.stealthcover.client.LimbBend;
 import java.util.List;
 import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Final;
@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Lets a model part be bent in the middle ({@link ElbowBend}); one that isn't is drawn as always. */
+/** Lets a model part be bent at its joint ({@link LimbBend}); one that isn't is drawn as always. */
 @Mixin(ModelPart.class)
-public abstract class ModelPartMixin implements ElbowBend.Part {
+public abstract class ModelPartMixin implements LimbBend.Part {
     @Shadow
     @Final
     private List<ModelPart.Cube> cubes;
@@ -23,25 +23,35 @@ public abstract class ModelPartMixin implements ElbowBend.Part {
     @Unique
     private float stealthcover$bend;
 
+    @Unique
+    private LimbBend.Joint stealthcover$joint = LimbBend.Joint.ELBOW;
+
     @Override
     public float stealthcover$bend() {
         return stealthcover$bend;
     }
 
     @Override
-    public void stealthcover$setBend(float bend) {
+    public LimbBend.Joint stealthcover$joint() {
+        return stealthcover$joint;
+    }
+
+    @Override
+    public void stealthcover$setBend(float bend, LimbBend.Joint joint) {
         stealthcover$bend = bend;
+        stealthcover$joint = joint;
     }
 
     @Inject(method = "copyFrom", at = @At("TAIL"))
     private void stealthcover$copyBend(ModelPart other, CallbackInfo ci) {
-        stealthcover$bend = ((ElbowBend.Part) (Object) other).stealthcover$bend();
+        LimbBend.Part part = (LimbBend.Part) (Object) other;
+        stealthcover$setBend(part.stealthcover$bend(), part.stealthcover$joint());
     }
 
     @Inject(method = "compile", at = @At("HEAD"), cancellable = true)
     private void stealthcover$drawBent(PoseStack.Pose pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
-        if (ElbowBend.isBent(stealthcover$bend)) {
-            ElbowBend.draw(cubes, stealthcover$bend, pose, buffer, light, overlay, color);
+        if (LimbBend.isBent(stealthcover$bend)) {
+            LimbBend.draw((ModelPart) (Object) this, cubes, pose, buffer, light, overlay, color);
             ci.cancel();
         }
     }
