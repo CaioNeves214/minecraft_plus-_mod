@@ -205,6 +205,48 @@ tasks.named('jar', Jar) {
     includeEmptyDirs = false
 }
 
+// Art and pose checks (python3 comes from shell.nix). Only `check` (hence `build`) depends on them: compileJava and
+// runClient don't. Each declares its inputs and writes a marker in build/verificar/, so an unchanged tree is UP-TO-DATE;
+// a failure writes no marker, so the task runs again next time.
+def artMarker = layout.buildDirectory.file('verificar/arte.ok')
+def verifyArt = tasks.register('verificarArte', Exec) {
+    group = 'verification'
+    description = 'Runs the art kit rules (arte.py verificar --tudo) over the textures and arte/.'
+    workingDir = projectDir
+    commandLine 'python3', '-B', 'tools/arte-kit/arte.py', 'verificar', '--tudo'
+    inputs.dir('arte')
+    inputs.dir('tools/arte-kit')
+    inputs.dir('src/main/resources/assets/stealthcover/textures')
+    inputs.dir('src/main/java')           // rule C reads the sprite constants in the HUD code
+    inputs.file('docs/texturas/README.md')   // texture inventory
+    outputs.file(artMarker)
+    doLast {
+        def f = artMarker.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'ok\n'
+    }
+}
+
+def posesMarker = layout.buildDirectory.file('verificar/poses.ok')
+def verifyPoses = tasks.register('verificarPoses', Exec) {
+    group = 'verification'
+    description = 'Measures the generated cover_* poses (docs/animacoes/verificar_poses.py).'
+    workingDir = projectDir
+    commandLine 'python3', '-B', 'docs/animacoes/verificar_poses.py'
+    inputs.dir('src/main/resources/assets/stealthcover/player_animations')
+    inputs.files(fileTree('docs/animacoes') { include '*.py' })   // the checker and rig.py
+    outputs.file(posesMarker)
+    doLast {
+        def f = posesMarker.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'ok\n'
+    }
+}
+
+tasks.named('check') {
+    dependsOn verifyArt, verifyPoses
+}
+
 // Example configuration to allow publishing using the maven-publish plugin
 publishing {
     publications {

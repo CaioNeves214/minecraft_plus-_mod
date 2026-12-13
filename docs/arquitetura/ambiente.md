@@ -26,7 +26,10 @@ nix-shell --run './gradlew compileJava --console=plain --quiet 2>&1 | tail -n 35
 nix-shell --run './gradlew build --console=plain 2>&1 | tail -n 35'                 # full build (jar in build/libs/)
 nix-shell --run './gradlew runClient'                                                # test client in the isolated ./run/ dir
 nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35'     # headless GameTests (namespace stealthcover)
+nix-shell --run './gradlew verificarArte verificarPoses --console=plain 2>&1 | tail -n 35'  # art kit rules + pose checker (also run by `check`/`build`)
 ```
+
+`verificarArte` (`tools/arte-kit/arte.py verificar --tudo`) and `verificarPoses` (`docs/animacoes/verificar_poses.py`) are Exec tasks on `python3` (from `shell.nix`) wired only into `check`; `compileJava` and `runClient` don't depend on them. Each has declared inputs and a marker in `build/verificar/`, so an unchanged tree is `UP-TO-DATE` (the pose check takes ~50 s the first time); a failure leaves no marker.
 
 `runClient` streams a lot of log output. Run it in the background and read `run/logs/latest.log` with `awk`/`tail` instead of loading the stream into context. Other MDG run configs: `runServer` (`--nogui`) and `runData` (datagen into `src/generated/resources`).
 

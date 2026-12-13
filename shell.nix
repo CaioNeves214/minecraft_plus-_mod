@@ -25,6 +25,7 @@ pkgs.mkShell {
     jdk21
     git
     jq
+    python3          # art kit (tools/arte-kit) and pose checker; Gradle tasks verificarArte / verificarPoses
     nodejs_20        # MCP servers / npx mcp-remote bridges
     # blockbench     # uncomment if Blockbench Desktop isn't installed system-wide (needed for the Blockbench MCP)
   ] ++ runtimeLibs;
