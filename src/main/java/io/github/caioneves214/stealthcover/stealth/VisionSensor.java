@@ -86,6 +86,7 @@ public final class VisionSensor {
             present.add(id);
             if (chasing) {
                 entry.add(1);
+                entry.visiblePoints = points;
                 // Before the update: unseen, it already drains, and the client would never get the 1.0.
                 sync(mob, player, entry);
             }
@@ -112,7 +113,7 @@ public final class VisionSensor {
         entry.lastPos = pos;
         entry.visiblePoints = points;
         int light = mob.level().getMaxLocalRawBrightness(BlockPos.containing(player.getEyePosition()));
-        entry.add(SuspicionTracker.ratePerTick(points, light, speed) * INTERVAL);
+        entry.add(SuspicionTracker.ratePerTick(points, light, speed, mob.distanceTo(player)) * INTERVAL);
         sync(mob, player, entry);
 
         LivingEntity target = mob.getTarget();
@@ -176,9 +177,10 @@ public final class VisionSensor {
         if (entry.sent > 0 && mob.getServer() != null) {
             ServerPlayer receiver = mob.getServer().getPlayerList().getPlayer(player);
             if (receiver != null) {
-                PacketDistributor.sendToPlayer(receiver, new SuspicionSyncPayload(mob.getId(), 0));
+                PacketDistributor.sendToPlayer(receiver, new SuspicionSyncPayload(mob.getId(), 0, false));
             }
             entry.sent = 0;
+            entry.sentSeen = false;
         }
     }
 
@@ -186,9 +188,14 @@ public final class VisionSensor {
     private static void sync(Mob mob, Player player, SuspicionTracker.Entry entry) {
         float level = entry.level;
         boolean reachedEnd = (level <= 0 || level >= 1) && level != entry.sent;
-        if (player instanceof ServerPlayer receiver && (reachedEnd || Math.abs(level - entry.sent) >= SYNC_STEP)) {
-            PacketDistributor.sendToPlayer(receiver, new SuspicionSyncPayload(mob.getId(), level));
+        // Whether the mob sees the player decides if its arrow follows it or stays where it last saw them.
+        boolean seen = entry.visiblePoints > 0;
+        boolean seenChanged = level > 0 && seen != entry.sentSeen;
+        if (player instanceof ServerPlayer receiver
+                && (reachedEnd || seenChanged || Math.abs(level - entry.sent) >= SYNC_STEP)) {
+            PacketDistributor.sendToPlayer(receiver, new SuspicionSyncPayload(mob.getId(), level, seen));
             entry.sent = level;
+            entry.sentSeen = seen;
         }
     }
 }

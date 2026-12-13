@@ -19,11 +19,15 @@ public final class SuspicionTracker {
     /** Blocks per tick: below is standing still, above is sprinting or dashing. */
     private static final double STILL_SPEED = 0.02;
     private static final double RUN_SPEED = 0.25;
+    /** Up to this many blocks a mob notices at full speed; beyond it, one more second per this many blocks. */
+    public static final double FULL_SPEED_DISTANCE = 4;
 
     /** Mutable record of one observed player. */
     public static final class Entry {
         float level;
         boolean engaged;
+        /** Last "this mob sees you now" flag sent to the observed client. */
+        boolean sentSeen;
         int visiblePoints;
         /** Last level sent to the observed client. */
         float sent;
@@ -76,15 +80,22 @@ public final class SuspicionTracker {
      * @param visiblePoints body points the mob sees (0, 1, or 2 meaning "two or more")
      * @param light         light level at the player's head, 0..15
      * @param speed         horizontal speed of the player, blocks per tick
+     * @param distance      blocks between the mob and the player: the farther, the slower it notices
      */
-    public static float ratePerTick(int visiblePoints, int light, double speed) {
+    public static float ratePerTick(int visiblePoints, int light, double speed, double distance) {
         if (visiblePoints <= 0) {
             return -DECAY;
         }
         float motion = speed > RUN_SPEED ? 1.5F : speed < STILL_SPEED ? 0.75F : 1.0F;
+        float near = distanceFactor(distance);
         if (visiblePoints == 1) {
-            return SLOW_FILL * Mth.lerp(light / 15.0F, DARK_FACTOR, 1.0F) * motion;
+            return SLOW_FILL * Mth.lerp(light / 15.0F, DARK_FACTOR, 1.0F) * motion * near;
         }
-        return FAST_FILL * motion;
+        return FAST_FILL * motion * near;
+    }
+
+    /** 1 up to {@link #FULL_SPEED_DISTANCE} blocks, then falling as 1/distance (8 blocks take twice as long). */
+    public static float distanceFactor(double distance) {
+        return distance <= FULL_SPEED_DISTANCE ? 1F : (float) (FULL_SPEED_DISTANCE / distance);
     }
 }

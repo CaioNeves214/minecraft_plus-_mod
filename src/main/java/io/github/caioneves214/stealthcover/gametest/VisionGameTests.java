@@ -210,12 +210,23 @@ public final class VisionGameTests {
 
     @GameTest(template = "empty")
     public static void ratesFollowExposureLightAndSpeed(GameTestHelper helper) {
-        float dark = SuspicionTracker.ratePerTick(1, 0, 0.1);
-        float lit = SuspicionTracker.ratePerTick(1, 15, 0.1);
-        helper.assertTrue(SuspicionTracker.ratePerTick(0, 15, 0.3) < 0, "unseen must decay");
+        float dark = SuspicionTracker.ratePerTick(1, 0, 0.1, 3);
+        float lit = SuspicionTracker.ratePerTick(1, 15, 0.1, 3);
+        helper.assertTrue(SuspicionTracker.ratePerTick(0, 15, 0.3, 3) < 0, "unseen must decay");
         helper.assertTrue(Math.abs(dark - lit * 0.3F) < 1.0E-6F, "darkness slows the glimpse");
-        helper.assertTrue(SuspicionTracker.ratePerTick(2, 0, 0.1) > lit, "two points are faster");
-        helper.assertTrue(SuspicionTracker.ratePerTick(1, 15, 0.3) > lit, "running stands out");
+        helper.assertTrue(SuspicionTracker.ratePerTick(2, 0, 0.1, 3) > lit, "two points are faster");
+        helper.assertTrue(SuspicionTracker.ratePerTick(1, 15, 0.3, 3) > lit, "running stands out");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void distanceSlowsNoticing(GameTestHelper helper) {
+        float close = SuspicionTracker.ratePerTick(2, 15, 0.1, 4);
+        helper.assertTrue(SuspicionTracker.ratePerTick(2, 15, 0.1, 1) == close, "nothing is faster than 4 blocks");
+        helper.assertTrue(Math.abs(SuspicionTracker.ratePerTick(2, 15, 0.1, 8) - close / 2) < 1.0E-6F, "8 blocks take twice as long");
+        helper.assertTrue(Math.abs(SuspicionTracker.ratePerTick(2, 15, 0.1, 24) - close / 6) < 1.0E-6F, "24 blocks take six times as long");
+        helper.assertTrue(SuspicionTracker.ratePerTick(0, 15, 0.1, 24) == SuspicionTracker.ratePerTick(0, 15, 0.1, 1),
+                "forgetting does not depend on distance");
         helper.succeed();
     }
 

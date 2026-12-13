@@ -25,10 +25,12 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * While in stealth (Shift held, or in cover), a ring around the crosshair with one arrow per nearby enemy, pointing the
- * way the enemy is: white when it is near and has not noticed the player, yellow filling up while it grows suspicious,
- * red once it has seen the player. Purely visual: nothing is sent to the server, the levels come from the
- * {@code SuspicionSyncPayload} the server already sends.
+ * While in stealth (Shift held, or in cover), a ring around the crosshair with one arrow per enemy that is noticing the
+ * player, pointing the way the enemy is: yellow filling up the white arrow while it grows suspicious, red once it has
+ * seen the player. Only enemies that see the player get an arrow, so the ring cannot be used to spot them through
+ * walls; when an enemy stops seeing the player, its arrow stays pointing where it last saw them. Purely visual:
+ * nothing is sent to the server, the levels and the "sees you" flag come from the {@code SuspicionSyncPayload} the
+ * server already sends.
  *
  * <p>First version, to be tuned: every number the player may want changed is a constant below.
  */
@@ -39,10 +41,6 @@ public final class SuspicionHud {
     private static final ResourceLocation ALERT = texture("stealth_arrow_alert");
     private static final ResourceLocation SPOTTED = texture("stealth_arrow_spotted");
 
-    /** Enemies this close (blocks) get an arrow even when they have noticed nothing. */
-    private static final double RANGE = 24;
-    /** ... as long as they are within this many blocks above or below the player. */
-    private static final double MAX_HEIGHT_DIFF = 8;
     private static final int MAX_MARKERS = 8;
     /** Radius of the ring, as a fraction of the GUI height. */
     private static final float RADIUS = 0.22F;
@@ -58,9 +56,6 @@ public final class SuspicionHud {
     private static final int FILL_BOTTOM = 28;
     private static final float LEVEL_EASE = 0.35F;
     private static final float ALPHA_EASE = 0.30F;
-    private static final float NEAR_ALPHA = 0.9F;
-    private static final float FAR_ALPHA = 0.35F;
-    private static final double NEAR_DISTANCE = 8;
     private static final float PULSE_SIZE = 0.35F;
 
     private static final Int2ObjectOpenHashMap<Marker> MARKERS = new Int2ObjectOpenHashMap<>();
@@ -75,6 +70,10 @@ public final class SuspicionHud {
         boolean engaged;
         int pulse;
         boolean wanted;
+        /** The enemy sees the player: the arrow follows it. */
+        boolean seen;
+        /** Where the arrow points while it is not seen: the enemy's position when it last saw the player. */
+        Vec3 anchor;
     }
 
     private record Candidate(Mob mob, boolean engaged, float level, double distance) {}
@@ -113,12 +112,20 @@ public final class SuspicionHud {
             int id = candidate.mob().getId();
             Marker marker = MARKERS.get(id);
             if (marker == null) {
+                // No sign of sight yet (a hit, a chase begun in vanilla): no arrow unless the player can see the mob,
+                // or its first position would give away where it stands behind a wall.
+                if (!ClientPayloadHandler.seen(id) && !player.hasLineOfSight(candidate.mob())) {
+                    continue;
+                }
                 marker = new Marker();
                 marker.level = candidate.level();
                 marker.levelPrev = marker.level;
                 marker.engaged = candidate.engaged();
+                // Seen by the server, or seen by the player just now: pointing at where it stands is no leak.
+                marker.anchor = candidate.mob().position();
                 MARKERS.put(id, marker);
             }
+            marker.seen = ClientPayloadHandler.seen(id);
             marker.wanted = true;
             marker.levelPrev = marker.level;
             marker.level += (candidate.level() - marker.level) * LEVEL_EASE;
@@ -126,11 +133,8 @@ public final class SuspicionHud {
                 marker.pulse = PULSE_TICKS;
             }
             marker.engaged = candidate.engaged();
-            float target = candidate.level() > 0 || candidate.engaged() ? 1F
-                    : (float) Mth.clampedLerp(NEAR_ALPHA, FAR_ALPHA,
-                            (candidate.distance() - NEAR_DISTANCE) / (RANGE - NEAR_DISTANCE));
             marker.alphaPrev = marker.alpha;
-            marker.alpha += (target - marker.alpha) * ALPHA_EASE;
+            marker.alpha += (1F - marker.alpha) * ALPHA_EASE;
         }
 
         // Not wanted any more: colour and level stay while the arrow fades out.
@@ -152,23 +156,12 @@ public final class SuspicionHud {
         gone.forEach(id -> MARKERS.remove(id));
     }
 
+    /** Only mobs the server reports a suspicion level for, so never one that has not noticed the player. */
     private static List<Candidate> candidates(Minecraft mc, LocalPlayer player) {
         var suspicion = ClientPayloadHandler.suspicion();
         List<Candidate> found = new ArrayList<>();
-        IntOpenHashSet seen = new IntOpenHashSet();
-        for (Mob mob : mc.level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(RANGE, MAX_HEIGHT_DIFF, RANGE),
-                mob -> mob.isAlive() && mob.getType().is(VisionSensor.PERCEPTIVE) && !mob.isNoAi()
-                        && !mob.isInvisibleTo(player))) {
-            double distance = mob.distanceTo(player);
-            if (distance <= RANGE && Math.abs(mob.getY() - player.getY()) <= MAX_HEIGHT_DIFF) {
-                seen.add(mob.getId());
-                found.add(candidate(mob, suspicion.get(mob.getId()), distance));
-            }
-        }
-        // Whoever has a suspicion level is shown at any distance.
         for (int id : suspicion.keySet()) {
-            Entity entity = mc.level.getEntity(id);
-            if (entity instanceof Mob mob && mob.isAlive() && !seen.contains(id)) {
+            if (mc.level.getEntity(id) instanceof Mob mob && mob.isAlive()) {
                 found.add(candidate(mob, suspicion.get(id), mob.distanceTo(player)));
             }
         }
@@ -206,7 +199,10 @@ public final class SuspicionHud {
                 continue;
             }
             Marker marker = entry.getValue();
-            Vec3 to = mob.getPosition(partial).subtract(eye);
+            if (marker.seen || marker.anchor == null) {
+                marker.anchor = mob.getPosition(partial);
+            }
+            Vec3 to = marker.anchor.subtract(eye);
             float bearing = (float) (Mth.atan2(to.z, to.x) * Mth.RAD_TO_DEG) - 90F;
             drawn.add(new Drawn(marker, Mth.wrapDegrees(bearing - cameraYaw)));
             maxAlpha = Math.max(maxAlpha, Mth.lerp(partial, marker.alphaPrev, marker.alpha));

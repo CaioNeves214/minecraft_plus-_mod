@@ -17,6 +17,9 @@ public final class ClientPayloadHandler {
     /** Mobs that reached 1.0 and have not been back to 0 since: the server's `engaged`. */
     private static final IntOpenHashSet ENGAGED = new IntOpenHashSet();
 
+    /** Mobs that see the player right now: only their arrows follow them, the others stay where they last saw the player. */
+    private static final IntOpenHashSet SEEN = new IntOpenHashSet();
+
     private ClientPayloadHandler() {}
 
     public static void handleCoverState(CoverStateSyncPayload payload) {
@@ -33,7 +36,13 @@ public final class ClientPayloadHandler {
         if (payload.level() <= 0.0F) {
             SUSPICION.remove(payload.mobId());
             ENGAGED.remove(payload.mobId());
+            SEEN.remove(payload.mobId());
         } else {
+            if (payload.seen()) {
+                SEEN.add(payload.mobId());
+            } else {
+                SEEN.remove(payload.mobId());
+            }
             SUSPICION.put(payload.mobId(), payload.level());
             if (payload.level() >= 1.0F) {
                 ENGAGED.add(payload.mobId());
@@ -46,6 +55,11 @@ public final class ClientPayloadHandler {
         return ENGAGED.contains(mobId);
     }
 
+    /** True while the mob has the player in sight (as of the last sync). */
+    public static boolean seen(int mobId) {
+        return SEEN.contains(mobId);
+    }
+
     public static Int2FloatMap suspicion() {
         return Int2FloatMaps.unmodifiable(SUSPICION);
     }
@@ -54,5 +68,6 @@ public final class ClientPayloadHandler {
     public static void clear() {
         SUSPICION.clear();
         ENGAGED.clear();
+        SEEN.clear();
     }
 }
