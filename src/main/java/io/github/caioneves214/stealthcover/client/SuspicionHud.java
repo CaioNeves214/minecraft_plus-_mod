@@ -37,7 +37,7 @@ import java.util.List;
 public final class SuspicionHud {
     private static final ResourceLocation LAYER = ResourceLocation.fromNamespaceAndPath(StealthCover.MODID, "suspicion_hud");
     private static final ResourceLocation RING = texture("stealth_ring");
-    /** Arrow sprites: [state][direction]. State 0 is calm, 1..4 the yellow fill growing from the tip, 5 spotted (red). */
+    /** Arrow sprites: [state][direction]. State 0 is calm, 1..4 the yellow fill growing from the base, 5 spotted (red). */
     private static final ResourceLocation[][] ARROWS = loadArrows();
     private static final int FILL_STEPS = 4;
     private static final int SPOTTED_STATE = FILL_STEPS + 1;
@@ -244,7 +244,7 @@ public final class SuspicionHud {
             int direction = Math.floorMod(Math.round(d.angle() / (360F / DIRECTIONS)), DIRECTIONS);
             int state = SPOTTED_STATE;
             if (!marker.engaged) {
-                // The yellow fills the grey arrow from its tip to its base, in FILL_STEPS steps.
+                // The yellow fills the grey arrow from its base to its tip, in FILL_STEPS steps.
                 state = level > 0.02F ? Math.max(1, Math.round(Mth.clamp(level, 0F, 1F) * FILL_STEPS)) : 0;
             }
             graphics.pose().pushPose();
