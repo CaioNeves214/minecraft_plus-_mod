@@ -28,6 +28,7 @@ nix-shell --run './gradlew compileJava --console=plain --quiet 2>&1 | tail -n 35
 nix-shell --run './gradlew build --console=plain 2>&1 | tail -n 35'                 # full build (jar in build/libs/)
 nix-shell --run './gradlew runClient'                                                # test client in the isolated ./run/ dir
 nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35'     # headless GameTests (namespace stealthcover)
+nix-shell --run './gradlew test --console=plain 2>&1 | tail -n 35'                  # JUnit tests in src/test: game classes, no running game (also run by `check`/`build`)
 nix-shell --run './gradlew verificarArte verificarPoses --console=plain 2>&1 | tail -n 35'  # art kit rules + pose checker (also run by `check`/`build`)
 ```
 

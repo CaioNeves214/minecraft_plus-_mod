@@ -34,6 +34,7 @@ nix-shell --run './gradlew compileJava --console=plain --quiet 2>&1 | tail -n 35
 nix-shell --run './gradlew build --console=plain 2>&1 | tail -n 35'                 # full build
 nix-shell --run './gradlew runClient'                                                # test client (run in background, read run/logs/latest.log with awk/tail)
 nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35'     # headless GameTests
+nix-shell --run './gradlew test --console=plain 2>&1 | tail -n 35'                  # unit tests (bent limb vertices; also Gradle `check`)
 python3 -B tools/arte-kit/arte.py verificar --tudo                                   # art rules (also Gradle `check`)
 ```
 

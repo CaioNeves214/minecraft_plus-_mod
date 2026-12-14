@@ -43,6 +43,14 @@ repositories {
         }
         filter { includeGroup 'maven.modrinth' }
     }
+    // JUnit, for src/test
+    mavenCentral {
+        content {
+            includeGroupByRegex 'org\\.junit.*'
+            includeGroup 'org.opentest4j'
+            includeGroup 'org.apiguardian'
+        }
+    }
 }
 
 base {
@@ -120,6 +128,9 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+
+    // The unit tests in src/test use the game's classes, without starting the game (no mixins, no registries).
+    addModdingDependenciesTo(sourceSets.test)
 }
 
 // Sets up a dependency configuration called 'localRuntime'.
@@ -142,6 +153,9 @@ dependencies {
     localRuntime "maven.modrinth:sodium:${sodium_version}"
     localRuntime "maven.modrinth:lithium:${lithium_version}"
     localRuntime "maven.modrinth:ferrite-core:${ferritecore_version}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
@@ -242,6 +256,11 @@ def verifyPoses = tasks.register('verificarPoses', Exec) {
         f.parentFile.mkdirs()
         f.text = 'ok\n'
     }
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    workingDir = temporaryDir   // the game's logger writes logs/ where it runs
 }
 
 tasks.named('check') {

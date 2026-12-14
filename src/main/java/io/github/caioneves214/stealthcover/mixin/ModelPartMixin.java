@@ -3,6 +3,7 @@ package io.github.caioneves214.stealthcover.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.caioneves214.stealthcover.client.LimbBend;
+import io.github.caioneves214.stealthcover.client.LimbCuts;
 import java.util.List;
 import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Final;
@@ -26,6 +27,9 @@ public abstract class ModelPartMixin implements LimbBend.Part {
     @Unique
     private LimbBend.Joint stealthcover$joint = LimbBend.Joint.ELBOW;
 
+    @Unique
+    private LimbCuts stealthcover$cuts;
+
     @Override
     public float stealthcover$bend() {
         return stealthcover$bend;
@@ -42,6 +46,14 @@ public abstract class ModelPartMixin implements LimbBend.Part {
         stealthcover$joint = joint;
     }
 
+    @Override
+    public LimbCuts stealthcover$cuts() {
+        if (stealthcover$cuts == null || stealthcover$cuts.joint() != stealthcover$joint) {
+            stealthcover$cuts = new LimbCuts(cubes, stealthcover$joint);
+        }
+        return stealthcover$cuts;
+    }
+
     @Inject(method = "copyFrom", at = @At("TAIL"))
     private void stealthcover$copyBend(ModelPart other, CallbackInfo ci) {
         LimbBend.Part part = (LimbBend.Part) (Object) other;
@@ -51,7 +63,7 @@ public abstract class ModelPartMixin implements LimbBend.Part {
     @Inject(method = "compile", at = @At("HEAD"), cancellable = true)
     private void stealthcover$drawBent(PoseStack.Pose pose, VertexConsumer buffer, int light, int overlay, int color, CallbackInfo ci) {
         if (LimbBend.isBent(stealthcover$bend)) {
-            LimbBend.draw((ModelPart) (Object) this, cubes, pose, buffer, light, overlay, color);
+            LimbBend.draw((ModelPart) (Object) this, pose, buffer, light, overlay, color);
             ci.cancel();
         }
     }
