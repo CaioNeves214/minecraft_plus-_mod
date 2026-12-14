@@ -29,4 +29,4 @@ Full check: `python3 -B tools/arte-kit/arte.py verificar --tudo`; Gradle `check`
 
 ## Current placeholders
 
-The 6 PNGs in `gui/` are `[[legado]]` (SHA-256 locked, reason "placeholder"). Their generators stay in `docs/texturas/` (`gerar_tecla.py`, `gerar_indicador.py`) until the pieces are redrawn through sheets. To replace one: delete its `[[legado]]` entry, make the sheet, get the approval, promote. Palette `ui_vanilla` is not approved yet.
+The keycaps (`gui/key_v`, `gui/key_blank`) are redrawn through sheets (`arte/fichas/gui/`, 12×12, integer `SCALE` in `CoverIndicator`). The 4 other PNGs in `gui/` (`stealth_arrow_*`, `stealth_ring`) are still `[[legado]]` (SHA-256 locked, reason "placeholder"); their generator `docs/texturas/gerar_indicador.py` stays until they are redrawn. To replace one: delete its `[[legado]]` entry, make the sheet, get the approval, promote (changing `arte.toml` needs `arte.py aprovar config` again). Palette `ui_vanilla` (ramps `cinza`, `alerta`, `perigo`, all vanilla colours) is approved.

@@ -51,9 +51,14 @@ public final class CoverIndicator {
     private static final int SCAN_TICKS = 3;
     /** How many blocks high the wall is read from the player's feet (a wall is at most this tall as cover). */
     private static final int WALL_HEIGHT = 2;
-    private static final int KEY_SIZE = 16;
-    /** The keycap and label are drawn at this fraction of their natural size. */
-    private static final float SCALE = 0.75F;
+    /** The keycap texture is drawn natively at this size, in texels. */
+    private static final int KEY_SIZE = 12;
+    /** Whole-number scale of the keycap pixel art (a fractional scale would blur the texels). */
+    private static final int SCALE = 1;
+    /** The label and the key name are text, not pixel art: they are drawn at this fraction of the font's size. */
+    private static final float TEXT_SCALE = 0.75F;
+    /** GUI pixels between the keycap and the label. */
+    private static final int GAP = 2;
     /** The keycap floats this far above the top of the outline, blocks. */
     private static final double LABEL_LIFT = 0.2;
     /** Keeps the label this many GUI pixels inside the screen edges. */
@@ -193,25 +198,35 @@ public final class CoverIndicator {
         }
         Font font = mc.font;
         Component label = Component.translatable("hud.stealthcover.cover");
-        int gap = 3;
-        int width = Math.round((KEY_SIZE + gap + font.width(label)) * SCALE);
-        int height = Math.round(KEY_SIZE * SCALE);
+        int keyPx = KEY_SIZE * SCALE;
+        int width = Math.round(keyPx + GAP + font.width(label) * TEXT_SCALE);
+        int height = keyPx;
         // Bottom centre of the group on the anchor, kept inside the screen.
         int x = Mth.clamp((int) Math.round(screen[0]) - width / 2, MARGIN, graphics.guiWidth() - MARGIN - width);
         int y = Mth.clamp((int) Math.round(screen[1]) - height, MARGIN, graphics.guiHeight() - MARGIN - height);
 
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0);
-        graphics.pose().scale(SCALE, SCALE, 1F);
         // The pixel art is the V key; if the player rebound the cover key, a blank cap carries the key's name.
+        graphics.pose().pushPose();
+        graphics.pose().scale(SCALE, SCALE, 1F);
         boolean isV = CoverKeyMappings.COVER.getKey().getValue() == InputConstants.KEY_V;
         graphics.blit(isV ? KEY_V : KEY_BLANK, 0, 0, 0, 0, KEY_SIZE, KEY_SIZE, KEY_SIZE, KEY_SIZE);
+        graphics.pose().popPose();
+        // Text rows sit 3 GUI pixels below the top of the keycap (as they did when everything was drawn at 0.75).
         if (!isV) {
             Component name = CoverKeyMappings.COVER.getTranslatedKeyMessage();
-            graphics.drawString(font, name, (KEY_SIZE - font.width(name)) / 2, (KEY_SIZE - font.lineHeight) / 2 + 1,
-                    0x373737, false);
+            drawText(graphics, font, name, (keyPx - font.width(name) * TEXT_SCALE) / 2F, 0x555555, false);
         }
-        graphics.drawString(font, label, KEY_SIZE + gap, (KEY_SIZE - font.lineHeight) / 2 + 1, 0xFFFFFF, true);
+        drawText(graphics, font, label, keyPx + GAP, 0xFFFFFF, true);
+        graphics.pose().popPose();
+    }
+
+    private static void drawText(GuiGraphics graphics, Font font, Component text, float x, int color, boolean shadow) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, 3F, 0F);
+        graphics.pose().scale(TEXT_SCALE, TEXT_SCALE, 1F);
+        graphics.drawString(font, text, 0, 0, color, shadow);
         graphics.pose().popPose();
     }
 

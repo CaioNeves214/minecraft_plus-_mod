@@ -1,0 +1,37 @@
+id = "gui/key_blank"
+perfil = "gui"
+familia = "ui_vanilla"
+uso = "client/CoverIndicator: tecla acima da cobertura (variante em branco; o jogo escreve o nome da tecla por cima)"
+luz = "topo-esquerda"
+ancoras = ["minecraft:gui/sprites/toast/movement_keys", "minecraft:gui/sprites/toast/mouse", "minecraft:gui/sprites/widget/cross_button"]
+
+[desenho]
+java = "io/github/caioneves214/stealthcover/client/CoverIndicator.java"
+constante_escala = "SCALE"
+rotacao = "nenhuma"
+
+[simbolos]
+o = "cinza.1"
+h = "cinza.6"
+f = "cinza.5"
+s = "cinza.2"
+
+[[quadro]]
+grade = """
+.oooooooooo.
+ohhhhhhhhhfo
+ohffffffffso
+ohffffffffso
+ohffffffffso
+ohffffffffso
+ohffffffffso
+ohffffffffso
+ohffffffffso
+ohffffffffso
+ofssssssssso
+.oooooooooo.
+"""
+
+[[excecao]]
+regra = "P12"
+motivo = "gui/key_v é a mesma tecla com o V: a silhueta igual é de propósito"
