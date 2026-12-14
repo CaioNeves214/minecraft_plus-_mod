@@ -4,7 +4,7 @@ NeoForge 1.21.1 mod `stealthcover` (package `io.github.caioneves214.stealthcover
 
 ## Status
 
-Etapas 0-3 (bootstrap, contracts, cover mechanics, mob perception) done. Etapa 4 (animations, camera, reticle, Shift cover indicator) done, including the body side-on to the wall, tall or low, facing the last way walked (render-only `CoverBodyLock`; only aiming follows the mouse), the corner step out (`CoverTrack.LEAN`) and its poses; aiming is the peek (no R key), and the direction ring of enemies in stealth (`SuspicionHud`: grey calm, yellow suspicious, red spotted; 20×20 dart in 16 pre-drawn directions from the art kit). Mob perception runs only in stealth (`StealthMode`); outside it mobs are vanilla. Next: Etapa 5. Work is on `main`; remote `origin` is SSH (HTTPS has no credentials on this machine).
+Etapas 0-3 (bootstrap, contracts, cover mechanics, mob perception) done. Etapa 4 (animations, camera, reticle, Shift cover indicator) done, including the body side-on to the wall, tall or low, facing the last way walked (render-only `CoverBodyLock`; only aiming follows the mouse), the corner step out (`CoverTrack.LEAN`) and its poses; aiming is the peek (no R key), and the direction ring of enemies in stealth (`SuspicionHud`: grey calm, yellow suspicious, red spotted; 20×20 dart in 16 pre-drawn directions from the art kit). Mob perception runs only in stealth (`StealthMode`); outside it mobs are vanilla. Etapa 5 (test lab, hitbox sync check, MSPT profile) done: the dev-only `lab/` package and its `/stealthcover lab` commands; the blueprint has no stage after it. Work is on `main`; remote `origin` is SSH (HTTPS has no credentials on this machine).
 
 ## Where the detail lives (load only when needed)
 
@@ -17,6 +17,7 @@ Detail is in [docs/arquitetura/](docs/arquitetura/README.md); project skills in 
 | player animations, Blockbench, PAL, `cover_*.json` | `stealthcover-animations` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md), [docs/animacoes/](docs/animacoes/README.md) |
 | shoulder camera, reticle, cover indicator, enemy direction ring (`SuspicionHud`) | `stealthcover-camera-hud` | [animacoes-camera.md](docs/arquitetura/animacoes-camera.md) |
 | any texture, sprite or 3D model (art kit `tools/arte-kit/`, config and sheets in `arte/`) | `stealthcover-textures` | [arte/DIRECAO.md](arte/DIRECAO.md), [docs/arte/PLANO.md](docs/arte/PLANO.md), [docs/texturas/](docs/texturas/README.md) |
+| test lab, hitbox sync check, MSPT profiling (`lab/`, not in the jar) | (none) | [laboratorio.md](docs/arquitetura/laboratorio.md) |
 | NixOS, JDK, NTFS, dependencies, tooling | (none) | [ambiente.md](docs/arquitetura/ambiente.md) |
 
 ## Environment essentials
@@ -36,7 +37,7 @@ nix-shell --run './gradlew runGameTestServer --console=plain 2>&1 | tail -n 35' 
 python3 -B tools/arte-kit/arte.py verificar --tudo                                   # art rules (also Gradle `check`)
 ```
 
-In game: F3+B hitboxes, F3+T reload assets, `/stealthcover state|info|suspicion` debug.
+In game: F3+B hitboxes, F3+T reload assets, `/stealthcover state|info|suspicion` debug, `/stealthcover lab build|go|mobs|profile|hitbox|clear` test lab.
 
 ---
 

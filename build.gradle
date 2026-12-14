@@ -199,9 +199,9 @@ tasks.named('processResources', ProcessResources) {
     }
 }
 
-// GameTests run from the class folder (runGameTestServer): players don't need them.
+// GameTests and the test lab run from the class folder (runGameTestServer, runClient): players don't need them.
 tasks.named('jar', Jar) {
-    exclude('**/gametest/**', 'data/stealthcover/structure/**')
+    exclude('**/gametest/**', '**/stealthcover/lab/**', 'data/stealthcover/structure/**')
     includeEmptyDirs = false
 }
 
