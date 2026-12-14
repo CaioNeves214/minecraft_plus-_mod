@@ -41,13 +41,15 @@ arquivos da pasta (falha se existir PNG sem linha, ou linha sem PNG).
 | :--- | :--- | :--- | :--- |
 | `gui/key_v.png` | 12×12 | client/CoverIndicator: tecla acima da cobertura | ficha `arte/fichas/gui/key_v.toml` |
 | `gui/key_blank.png` | 12×12 | client/CoverIndicator: tecla acima da cobertura (variante em branco; o jogo escreve o nome da tecla por cima) | ficha `arte/fichas/gui/key_blank.toml` |
-| `gui/stealth_ring.png` | 128×128 | `client/SuspicionHud`: anel fino em volta da mira, onde as setas ficam | `docs/texturas/gerar_indicador.py` |
 | `gui/stealth_arrow_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
 | `gui/stealth_arrow_alerta1_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
 | `gui/stealth_arrow_alerta2_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
 | `gui/stealth_arrow_alerta3_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
 | `gui/stealth_arrow_alerta4_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
 | `gui/stealth_arrow_spotted_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
+| `gui/stealth_ring_small.png` | 118×118 | client/SuspicionHud: anel em volta da mira, trilho das setas de inimigo; tamanho para telas de GUI baixas (escala 4 em 1080p) | ficha `arte/fichas/gui/stealth_ring_small.toml` |
+| `gui/stealth_ring_medium.png` | 162×162 | client/SuspicionHud: anel em volta da mira, trilho das setas de inimigo; tamanho para telas de GUI médias (escala 3 em 1080p) | ficha `arte/fichas/gui/stealth_ring_medium.toml` |
+| `gui/stealth_ring_large.png` | 230×230 | client/SuspicionHud: anel em volta da mira, trilho das setas de inimigo; tamanho para telas de GUI altas (escala 2 em 1080p) | ficha `arte/fichas/gui/stealth_ring_large.toml` |
 
 Texturas geradas por script são **reescritas** pelo script: para repaginar uma, altere o script (as cores e o
 desenho estão nele) ou substitua o PNG e atualize a coluna "Como é gerada" daqui.

@@ -2,7 +2,7 @@
 
 [arquivos]
 "arte/DIRECAO.md" = "70f09ab59557987230d65b56fd8ad9dceca259f4286ba2c4f030800b4faa338d"
-"arte/arte.toml" = "117fa4e35ea35c5c7fbbd9ea5ba4f892975b217954cbc73dbcbef1702c50a955"
+"arte/arte.toml" = "6e4d58d913f93872fe3d8050fe3f3ddb59c3b90d75e82226277190959c37cc0f"
 "arte/paletas/ui_vanilla.toml" = "1fff0228f9ef23090aeb68a63ebf6b9e820853df3dbc2ff8bc7389405eb7ad27"
 
 [familias.ui_vanilla]

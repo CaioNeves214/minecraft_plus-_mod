@@ -58,10 +58,4 @@ negar = ["risky_eval", "place_mesh", "create_sphere", "create_cylinder", "create
 confirmar = ["trigger_action", "emulate_clicks", "gradient_tool"]
 
 # PNGs que já existiam antes do kit. O SHA-256 trava o arquivo (C01); para trocar a arte, faça uma ficha.
-
-
-[[legado]]
-arquivo = "gui/stealth_ring.png"
-sha256 = "a1b211774d2fc6d33856458b4dab7e22b43255e38b335388d378ec8b53e6d4fc"
-motivo = "placeholder"
-
+# Hoje não há nenhum: tudo vem de ficha.

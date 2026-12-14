@@ -36,7 +36,11 @@ import java.util.List;
  */
 public final class SuspicionHud {
     private static final ResourceLocation LAYER = ResourceLocation.fromNamespaceAndPath(StealthCover.MODID, "suspicion_hud");
-    private static final ResourceLocation RING = texture("stealth_ring");
+    /** The ring, pre-drawn in three sizes so it is never stretched; the one closest to RADIUS is used. */
+    private static final Ring[] RINGS = {
+            new Ring(texture("stealth_ring_small"), 118, 57),
+            new Ring(texture("stealth_ring_medium"), 162, 79),
+            new Ring(texture("stealth_ring_large"), 230, 113)};
     /** Arrow sprites: [state][direction]. State 0 is calm, 1..4 the yellow fill growing from the base, 5 spotted (red). */
     private static final ResourceLocation[][] ARROWS = loadArrows();
     private static final int FILL_STEPS = 4;
@@ -45,16 +49,16 @@ public final class SuspicionHud {
     private static final int DIRECTIONS = 16;
 
     private static final int MAX_MARKERS = 8;
-    /** Radius of the ring, as a fraction of the GUI height. */
+    /** Wanted radius of the ring, as a fraction of the GUI height; the closest of RINGS is drawn. */
     private static final float RADIUS = 0.22F;
-    /** Whole-number scale of the arrow sprites on the GUI: they are pre-drawn at 20 px and never rotated or stretched. */
+    /** Whole-number scale of the ring and arrow sprites on the GUI: they are pre-drawn, never rotated or stretched. */
     private static final int SCALE = 1;
-    private static final float RING_ALPHA = 0.25F;
+    /** Barely visible on purpose: the ring only hints at the path of the arrows, which are what the player looks at. */
+    private static final float RING_ALPHA = 0.10F;
     /** Ticks the arrow pulses (pushed out PULSE_PUSH px and back in) when its enemy sees the player. */
     private static final int PULSE_TICKS = 8;
 
     private static final int ARROW_SIZE = 20;
-    private static final int RING_TEXTURE_SIZE = 128;
     private static final float LEVEL_EASE = 0.35F;
     private static final float ALPHA_EASE = 0.30F;
     private static final int PULSE_PUSH = 4;
@@ -77,6 +81,9 @@ public final class SuspicionHud {
         Vec3 anchor;
     }
 
+    /** A ring sprite: side of the square texture and radius of the middle of its line, where the arrows sit (px). */
+    private record Ring(ResourceLocation texture, int size, int radius) {}
+
     private record Candidate(Mob mob, boolean engaged, float level, double distance) {}
 
     private static ResourceLocation[][] loadArrows() {
@@ -88,6 +95,17 @@ public final class SuspicionHud {
             }
         }
         return sprites;
+    }
+
+    private static Ring ringFor(int guiHeight) {
+        float wanted = RADIUS * guiHeight;
+        Ring best = RINGS[0];
+        for (Ring ring : RINGS) {
+            if (Math.abs(ring.radius() * SCALE - wanted) < Math.abs(best.radius() * SCALE - wanted)) {
+                best = ring;
+            }
+        }
+        return best;
     }
 
     private static ResourceLocation texture(String name) {
@@ -198,9 +216,10 @@ public final class SuspicionHud {
         float partial = delta.getGameTimeDeltaPartialTick(true);
         float cameraYaw = mc.gameRenderer.getMainCamera().getYRot();
         Vec3 eye = player.getEyePosition(partial);
-        float cx = graphics.guiWidth() / 2F;
-        float cy = graphics.guiHeight() / 2F;
-        float radius = RADIUS * graphics.guiHeight();
+        int cx = graphics.guiWidth() / 2;
+        int cy = graphics.guiHeight() / 2;
+        Ring ring = ringFor(graphics.guiHeight());
+        int radius = ring.radius() * SCALE;
 
         record Drawn(Marker marker, float angle) {}
         List<Drawn> drawn = new ArrayList<>();
@@ -227,10 +246,13 @@ public final class SuspicionHud {
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        int diameter = Math.round(2 * radius);
         graphics.setColor(1F, 1F, 1F, RING_ALPHA * maxAlpha);
-        graphics.blit(RING, Math.round(cx - radius), Math.round(cy - radius), diameter, diameter, 0F, 0F,
-                RING_TEXTURE_SIZE, RING_TEXTURE_SIZE, RING_TEXTURE_SIZE, RING_TEXTURE_SIZE);
+        int size = ring.size();
+        graphics.pose().pushPose();
+        graphics.pose().translate(cx, cy, 0);
+        graphics.pose().scale(SCALE, SCALE, 1F);
+        graphics.blit(ring.texture(), -size / 2, -size / 2, 0, 0, size, size, size, size);
+        graphics.pose().popPose();
 
         for (Drawn d : drawn) {
             Marker marker = d.marker();
