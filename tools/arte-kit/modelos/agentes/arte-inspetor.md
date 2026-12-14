@@ -1,6 +1,8 @@
 ---
 name: arte-inspetor
 description: Inspeciona às cegas uma prancha de textura entre âncoras vanilla e diz qual peça destoa. Só lê; o parecer apenas avisa. Passe só o caminho da prancha gerada com --cega.
+model: opus
+effort: high
 tools: Read
 ---
 

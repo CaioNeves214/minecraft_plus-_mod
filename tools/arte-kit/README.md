@@ -148,8 +148,8 @@ ARTE_MOD_DIR=/caminho/do/mod python3 -m unittest      # inclui tabela vanilla, i
 
 `instalar` também cria, sem sobrescrever, a partir de `modelos/agentes/` e `modelos/skill/`:
 
-- `.claude/agents/arte-produtor.md`: Sonnet; Read, Edit, Write, Bash; skill `<modid>-textures`. Produz 2D pela ficha, **sem Blockbench**.
-- `.claude/agents/arte-inspetor.md`: só `Read`. Recebe apenas a prancha `--cega` e responde JSON `{"destoa", "regiao", "motivo", "confianca"}`; o parecer só avisa.
+- `.claude/agents/arte-produtor.md`: Opus, effort high (no mesmo pedido e effort, o Sonnet ficou bem abaixo); Read, Edit, Write, Bash; skill `<modid>-textures`. Produz 2D pela ficha, **sem Blockbench**.
+- `.claude/agents/arte-inspetor.md`: Opus, effort high; só `Read`. Recebe apenas a prancha `--cega` e responde JSON `{"destoa", "regiao", "motivo", "confianca"}`; o parecer só avisa.
 - `.claude/skills/<modid>-textures/SKILL.md`: o ciclo ler direção, ficha, `verificar`, `prancha`, inspetor, usuário, `promover`.
 
 `@MODID@` nos modelos vira o id do mod. Depois de instalar, ajuste a skill ao mod (inventário, lang, scripts antigos).
