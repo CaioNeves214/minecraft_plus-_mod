@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Gera os sprites do indicador direcional de inimigos (provisórios: a direção de arte virá depois).
+"""Gera o anel do indicador direcional de inimigos (provisório; ainda `[[legado]]` em arte/arte.toml).
 
     python3 docs/texturas/gerar_indicador.py
 
 Escreve em assets/stealthcover/textures/gui/:
-  stealth_arrow_calm.png     32x32  seta branca (mob perto, não percebeu o jogador)
-  stealth_arrow_alert.png    32x32  a mesma seta, amarela (desconfiando)
-  stealth_arrow_spotted.png  32x32  a mesma seta, vermelha (viu o jogador)
   stealth_ring.png           128x128 anel branco fino em volta da mira
 
-As três setas têm a MESMA silhueta, porque o HUD sobrepõe uma à outra (o amarelo enche a branca da base à ponta).
-A seta aponta para cima. Sem dependências: só a biblioteca padrão.
+As setas NÃO saem mais daqui: são feitas pela ficha arte/fichas/gui/stealth_arrow.toml (16 direções, 20x20) e
+promovidas por `arte.py promover`. Sem dependências: só a biblioteca padrão.
 """
 import math
 import struct
@@ -117,7 +114,5 @@ def write_png(path, px):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, color in COLORS.items():
-        write_png(OUT / f"stealth_arrow_{name}.png", arrow(color))
     write_png(OUT / "stealth_ring.png", ring())
     print("ok", OUT, file=sys.stderr)

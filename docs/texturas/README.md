@@ -41,10 +41,13 @@ arquivos da pasta (falha se existir PNG sem linha, ou linha sem PNG).
 | :--- | :--- | :--- | :--- |
 | `gui/key_v.png` | 12×12 | client/CoverIndicator: tecla acima da cobertura | ficha `arte/fichas/gui/key_v.toml` |
 | `gui/key_blank.png` | 12×12 | client/CoverIndicator: tecla acima da cobertura (variante em branco; o jogo escreve o nome da tecla por cima) | ficha `arte/fichas/gui/key_blank.toml` |
-| `gui/stealth_arrow_calm.png` | 32×32 | `client/SuspicionHud`: seta branca (mob perto, não percebeu) | `docs/texturas/gerar_indicador.py` |
-| `gui/stealth_arrow_alert.png` | 32×32 | `client/SuspicionHud`: mesma seta, amarela (desconfiando); enche a branca da base à ponta | `docs/texturas/gerar_indicador.py` |
-| `gui/stealth_arrow_spotted.png` | 32×32 | `client/SuspicionHud`: mesma seta, vermelha (viu o jogador) | `docs/texturas/gerar_indicador.py` |
 | `gui/stealth_ring.png` | 128×128 | `client/SuspicionHud`: anel fino em volta da mira, onde as setas ficam | `docs/texturas/gerar_indicador.py` |
+| `gui/stealth_arrow_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
+| `gui/stealth_arrow_alerta1_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
+| `gui/stealth_arrow_alerta2_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
+| `gui/stealth_arrow_alerta3_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
+| `gui/stealth_arrow_alerta4_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
+| `gui/stealth_arrow_spotted_dir00..15.png` | 20×20 | client/SuspicionHud: seta de inimigo no anel, 16 direções (dardo) | ficha `arte/fichas/gui/stealth_arrow.toml` |
 
 Texturas geradas por script são **reescritas** pelo script: para repaginar uma, altere o script (as cores e o
 desenho estão nele) ou substitua o PNG e atualize a coluna "Como é gerada" daqui.

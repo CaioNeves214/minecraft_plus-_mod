@@ -61,21 +61,6 @@ confirmar = ["trigger_action", "emulate_clicks", "gradient_tool"]
 
 
 [[legado]]
-arquivo = "gui/stealth_arrow_alert.png"
-sha256 = "dc8d255bfad904ae7d228b2f9d75ccc6424653220247f6dd16e47ab405f710c3"
-motivo = "placeholder"
-
-[[legado]]
-arquivo = "gui/stealth_arrow_calm.png"
-sha256 = "53650761a342350f36cf2804161c5ea1c3c193161ff67ee0b3fa5e2d5e76e80e"
-motivo = "placeholder"
-
-[[legado]]
-arquivo = "gui/stealth_arrow_spotted.png"
-sha256 = "97467804ac707e329916dca6fca40d02e367d84d7b00810808a325e6422ba8ac"
-motivo = "placeholder"
-
-[[legado]]
 arquivo = "gui/stealth_ring.png"
 sha256 = "a1b211774d2fc6d33856458b4dab7e22b43255e38b335388d378ec8b53e6d4fc"
 motivo = "placeholder"
