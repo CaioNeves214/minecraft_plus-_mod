@@ -168,9 +168,9 @@ M05 usa o tamanho **real** da textura: olhar só o UV aprova uma textura de 16 p
 | Papel | Quem |
 | :--- | :--- |
 | Medir | script, sempre |
-| Produzir 2D | agente `arte-produtor`, Sonnet, pela ficha e **sem Blockbench** (só se o usuário pedir) |
+| Produzir 2D | agente `arte-produtor`, **Opus, effort high** (decisão do usuário em 2026-12-14: no mesmo pedido e no mesmo effort, o Sonnet ficou bem abaixo), pela ficha e **sem Blockbench** (só se o usuário pedir) |
 | Produzir 3D e animação | Opus (o usuário já constatou que Sonnet precisou de várias correções) |
-| Inspecionar | agente `arte-inspetor`, só `Read`, contexto limpo |
+| Inspecionar | agente `arte-inspetor`, **Opus, effort high**, só `Read`, contexto limpo |
 | Regra nova ou 2 falhas iguais | Opus |
 | Aprovar | usuário: paletas, primeira peça da família, mudança na direção |
 
@@ -215,7 +215,7 @@ Cada item cita os IDs que o verificam; os que nenhum script cobre são marcados 
 *Aceite:* um caso bom e um ruim por regra; M01 e M02 com zero reprovação nos 309 modelos vanilla; M05–M07 ajustadas pela mesma calibração. Um `.bbmodel` com textura de 16 px e UV de 64 reprova em M05.
 
 **F7. Agentes e documentação** (Sonnet). A partir de `modelos/`:
-- `.claude/agents/arte-produtor.md` (`model: sonnet`, `skills: [stealthcover-textures]`, ferramentas Read, Edit, Write, Bash; **sem** `mcp__blockbench__*`: a fonte da textura é a ficha, e PNG pintado fora dela é barrado pela C01. Só acrescente essas ferramentas se o usuário pedir) e `.claude/agents/arte-inspetor.md` (`tools: Read`). Confirme que `Read` mostra PNG ao subagente.
+- `.claude/agents/arte-produtor.md` (`model: opus`, `effort: high`, `skills: [stealthcover-textures]`, ferramentas Read, Edit, Write, Bash; **sem** `mcp__blockbench__*`: a fonte da textura é a ficha, e PNG pintado fora dela é barrado pela C01. Só acrescente essas ferramentas se o usuário pedir) e `.claude/agents/arte-inspetor.md` (`model: opus`, `effort: high`, `tools: Read`). Confirme que `Read` mostra PNG ao subagente.
 - Reescreva `.claude/skills/stealthcover-textures/SKILL.md` com o ciclo: ler `DIRECAO.md` → ficha → `compilar` → corrigir B → `prancha` → inspetor → usuário → `promover`.
 - `CLAUDE.md`: troque a regra 5 ("art specs are not defined yet"), some `tools/arte-kit` e `arte/` à tabela e o comando `verificar` a "Commands". Não duplique as regras ali.
 - `docs/texturas/README.md`: a seção "Regras artísticas" passa a apontar para `arte/DIRECAO.md`. Mantenha os geradores até os placeholders saírem; `verificar.py` vira chamada a C04.

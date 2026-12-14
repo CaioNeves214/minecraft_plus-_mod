@@ -44,7 +44,7 @@ In game: F3+B hitboxes, F3+T reload assets, `/stealthcover state|info|suspicion`
 
 ## Mandatory rules
 
-1. **Models:** Sonnet is the default executor. Opus only for architecture stages (state machine, packets, Mixin structure) or complex bugs (hitbox desync, Mixin conflicts, network races), or after Sonnet fails twice on the same error. If the model is wrong for the task, say so.
+1. **Models:** Sonnet is the default executor. Opus only for architecture stages (state machine, packets, Mixin structure) or complex bugs (hitbox desync, Mixin conflicts, network races), or after Sonnet fails twice on the same error. **Exception: textures and sprites are always drawn by Opus at high effort, never Sonnet** (user decision after a side-by-side test: quality and fidelity to the request are worth the extra tokens). If the model is wrong for the task, say so.
 2. **Hook guardrails** (exit 2, don't work around them): the `Grep` tool; any Bash command containing `grep`, `rg`, `ag`, `ack` or `find` as a word (even in pipes or quoted strings); `Read`/`Glob` on paths containing `.gradle`, `build/decomp`, `build/tmp`, `net/minecraft`, `com/mojang`, `.cache`. Filter output with `awk`/`sed`/`tail`/`head`; locate code with `codebase-memory-mcp`; use Parchment/Mojmap names and docs instead of decompiled sources.
 3. **Token economy:**
    - Index only `src/`, `docs/` and the build files; re-index (`index_repository`) after adding source trees.

@@ -13,7 +13,7 @@ Run from the repo root. The kit is `tools/arte-kit/arte.py` (Python stdlib only;
 
 1. **Read** `arte/DIRECAO.md`, the family palette in `arte/paletas/` and the profiles in `arte/arte.toml`. Ambiguous request, or a colour the palette lacks: **stop and ask**; propose a ramp, never invent one.
 2. **Sheet:** write `arte/fichas/<id>.toml` (template `tools/arte-kit/modelos/ficha.toml`; path must match the `id`). The texture is text: each symbol points at a ramp tone. If Java draws it, fill `[desenho]` (integer scale, no free rotation; 16 pre-drawn directions for anything that turns).
-3. **Verify:** `python3 -B tools/arte-kit/arte.py verificar <id>`. Fix every `B`. Same failure twice: escalate to Opus. Three times: stop and hand over to the user.
+3. **Verify:** `python3 -B tools/arte-kit/arte.py verificar <id>`. Fix every `B`. Same failure twice: rethink the drawing, on Opus high. Three times: stop and hand over to the user.
 4. **Contact sheet:** `arte.py prancha <id>` and look at it. In game: `arte.py compilar <ficha> --rascunho`, then F3+T (draft resource pack in `run/resourcepacks/arte-rascunho`).
 5. **Inspector:** `arte.py prancha <id> --cega`, then give the `arte-inspetor` agent only that PNG path. Never show it `build/arte/gabaritos/`. Its verdict only warns.
 6. **User:** show the sheet. The user approves palettes, the first piece of a family and any change to the direction. Run `arte.py aprovar` only after their explicit yes.
@@ -23,9 +23,10 @@ Full check: `python3 -B tools/arte-kit/arte.py verificar --tudo`; Gradle `check`
 
 ## Agents
 
-- `arte-produtor` (Sonnet) makes 2D pieces from the sheet, **without Blockbench** unless the user asks.
+- **The main session must also run on Opus at high effort** for texture work: it turns the request into the brief and carries the user's adjustments. On another model or effort, say so and ask the user to switch (`/model`, `/effort`) before starting.
+- `arte-produtor` (**Opus, high effort**; never Sonnet, by user decision of 2026-12-14) makes 2D pieces from the sheet, **without Blockbench** unless the user asks.
 - 3D models and animation: Opus; see `stealthcover-animations`.
-- `arte-inspetor` (only `Read`) judges the blind sheet.
+- `arte-inspetor` (**Opus, high effort**; only `Read`) judges the blind sheet. It only compares technique with vanilla and never sees the request: fidelity to what was asked is checked by the main session and the user.
 
 ## Current textures
 
