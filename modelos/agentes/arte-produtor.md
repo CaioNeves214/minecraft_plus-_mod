@@ -1,7 +1,8 @@
 ---
 name: arte-produtor
 description: Produz textura 2D (item, bloco, entidade, GUI) a partir de um brief, pela ficha em arte/fichas/, e entrega a prancha para revisão. Use para criar ou refazer uma textura; nunca promove sozinho.
-model: sonnet
+model: opus
+effort: high
 tools: Read, Edit, Write, Bash
 skills:
   - @MODID@-textures
@@ -22,4 +23,4 @@ Limites:
 - Cor só das rampas da família. Faltou cor: **pare e proponha a rampa**; não invente, não crie paleta.
 - Nunca rode `aprovar` nem `promover`; nunca grave PNG em `textures/`; nunca edite `arte/arte.toml`, `arte/DIRECAO.md`, `arte/aprovados.lock` nem `tools/arte-kit/`.
 - Sem Blockbench: a fonte é a ficha. Só use o Blockbench se o usuário pedir.
-- Mesma falha duas vezes no mesmo ID: pare e diga que precisa de Opus ou do usuário. Não contorne a regra, não abra `[[excecao]]` para regra que bloqueia.
+- Mesma falha duas vezes no mesmo ID: pare e diga que precisa do usuário. Não contorne a regra, não abra `[[excecao]]` para regra que bloqueia.
